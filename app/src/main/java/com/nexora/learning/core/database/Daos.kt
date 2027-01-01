@@ -203,6 +203,21 @@ interface OfflineContentDao {
 }
 
 @Dao
+interface LessonAiCacheDao {
+    @Query("SELECT * FROM lesson_ai_cache WHERE cacheKey = :cacheKey")
+    suspend fun get(cacheKey: String): LessonAiCacheEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun put(entry: LessonAiCacheEntity)
+
+    @Query("DELETE FROM lesson_ai_cache WHERE lessonId = :lessonId")
+    suspend fun clearForLesson(lessonId: String)
+
+    @Query("DELETE FROM lesson_ai_cache")
+    suspend fun clearAll()
+}
+
+@Dao
 interface EcosystemDao {
     // Coding Studio
     @Query("SELECT * FROM coding_projects ORDER BY updatedAtMs DESC")

@@ -40,8 +40,17 @@ export class NexoraStore {
   }
 
   saveSyncSnapshot(installationId, snapshot) {
+    const prev = this.state.syncSnapshots[installationId] || {};
+    const mergedJourneys = mergeLessonJourneys(prev.lessonJourneys, snapshot.lessonJourneys);
     this.state.syncSnapshots[installationId] = {
+      ...prev,
       ...snapshot,
+      completedLessons: Math.max(Number(prev.completedLessons) || 0, Number(snapshot.completedLessons) || 0),
+      practiceAttempts: Math.max(Number(prev.practiceAttempts) || 0, Number(snapshot.practiceAttempts) || 0),
+      notesCount: Math.max(Number(prev.notesCount) || 0, Number(snapshot.notesCount) || 0),
+      xp: Math.max(Number(prev.xp) || 0, Number(snapshot.xp) || 0),
+      level: Math.max(Number(prev.level) || 1, Number(snapshot.level) || 1),
+      lessonJourneys: mergedJourneys,
       updatedAtMs: Date.now(),
     };
     this.persist();
@@ -87,4 +96,53 @@ export class NexoraStore {
     this.persist();
     return report;
   }
+}
+
+function mergeLessonJourneys(prevList, nextList) {
+  const map = new Map();
+  for (const row of Array.isArray(prevList) ? prevList : []) {
+    if (row?.lessonId) map.set(row.lessonId, row);
+  }
+  for (const row of Array.isArray(nextList) ? nextList : []) {
+    if (!row?.lessonId) continue;
+    const old = map.get(row.lessonId);
+    if (!old) {
+      map.set(row.lessonId, row);
+      continue;
+    }
+    const learnCompleted = Boolean(old.learnCompleted || row.learnCompleted || old.completed || row.completed);
+    const practiceCompleted = Boolean(old.practiceCompleted || row.practiceCompleted || old.completed || row.completed);
+    const questionsCompleted = Boolean(old.questionsCompleted || row.questionsCompleted || old.completed || row.completed);
+    const doubtsCompleted = Boolean(old.doubtsCompleted || row.doubtsCompleted || old.completed || row.completed);
+    const completed = Boolean(old.completed || row.completed || (learnCompleted && practiceCompleted && questionsCompleted && doubtsCompleted));
+    const currentStage = completed
+      ? "COMPLETED"
+      : questionsCompleted
+        ? "DOUBTS"
+        : practiceCompleted
+          ? "QUESTIONS"
+          : learnCompleted
+            ? "PRACTICE"
+            : "LEARN";
+    map.set(row.lessonId, {
+      ...old,
+      ...row,
+      completed,
+      currentStage,
+      learnCompleted,
+      practiceCompleted,
+      practiceAnswered: Math.max(Number(old.practiceAnswered) || 0, Number(row.practiceAnswered) || 0),
+      practiceCorrect: Math.max(Number(old.practiceCorrect) || 0, Number(row.practiceCorrect) || 0),
+      practiceBestScore: Math.max(Number(old.practiceBestScore) || 0, Number(row.practiceBestScore) || 0),
+      questionsCompleted,
+      questionsCorrect: Math.max(Number(old.questionsCorrect) || 0, Number(row.questionsCorrect) || 0),
+      questionsTotal: Math.max(Number(old.questionsTotal) || 0, Number(row.questionsTotal) || 0),
+      questionsBestScore: Math.max(Number(old.questionsBestScore) || 0, Number(row.questionsBestScore) || 0),
+      doubtsCompleted,
+      doubtsCount: Math.max(Number(old.doubtsCount) || 0, Number(row.doubtsCount) || 0),
+      xpAwarded: Math.max(Number(old.xpAwarded) || 0, Number(row.xpAwarded) || 0),
+      updatedAtMs: Math.max(Number(old.updatedAtMs) || 0, Number(row.updatedAtMs) || 0),
+    });
+  }
+  return Array.from(map.values());
 }

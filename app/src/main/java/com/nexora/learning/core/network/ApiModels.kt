@@ -51,6 +51,56 @@ data class TutorChatRequest(
     val providerHint: String = "auto",
     val bypassCache: Boolean = false,
     val history: List<TutorHistoryTurn> = emptyList(),
+    val chapterTitle: String? = null,
+    val difficulty: String? = null,
+    val imageBase64: String? = null,
+    val imageMimeType: String? = null,
+)
+
+@Serializable
+data class GeminiTestResponse(
+    val ok: Boolean = false,
+    val provider: String = "unconfigured",
+    val model: String = "",
+    val message: String = "",
+)
+
+@Serializable
+data class LessonExplainRequest(
+    val courseTitle: String,
+    val categoryTitle: String = "",
+    val chapterTitle: String = "",
+    val lessonTitle: String,
+    val lessonSummary: String,
+    val keyConcepts: List<String> = emptyList(),
+    val prerequisites: List<String> = emptyList(),
+    val difficulty: String = "Beginner",
+    val referenceBody: String = "",
+)
+
+@Serializable
+data class LessonExplainResponse(
+    val sections: List<com.nexora.learning.core.engine.LearnSection> = emptyList(),
+    val provider: String = "backend",
+    val model: String = "",
+)
+
+@Serializable
+data class LessonQuestionsRequest(
+    val courseTitle: String,
+    val chapterTitle: String = "",
+    val lessonTitle: String,
+    val lessonSummary: String,
+    val keyConcepts: List<String> = emptyList(),
+    val difficulty: String = "Beginner",
+    val count: Int = 8,
+)
+
+@Serializable
+data class LessonQuestionsResponse(
+    val items: List<com.nexora.learning.core.engine.LessonQuizItem> = emptyList(),
+    val provider: String = "backend",
+    val model: String = "",
 )
 
 @Serializable
@@ -183,6 +233,28 @@ data class DocumentAnalyzeResponse(
 )
 
 @Serializable
+data class LessonJourneySyncDto(
+    val lessonId: String,
+    val courseId: String,
+    val completed: Boolean = false,
+    val currentStage: String = "LEARN",
+    val learnCompleted: Boolean = false,
+    val practiceCompleted: Boolean = false,
+    val practiceAnswered: Int = 0,
+    val practiceCorrect: Int = 0,
+    val practiceBestScore: Int = 0,
+    val questionsCompleted: Boolean = false,
+    val questionsCorrect: Int = 0,
+    val questionsTotal: Int = 0,
+    val questionsBestScore: Int = 0,
+    val doubtsCompleted: Boolean = false,
+    val doubtsCount: Int = 0,
+    val xpAwarded: Int = 0,
+    val difficultyLevel: String = "Beginner",
+    val updatedAtMs: Long = 0L,
+)
+
+@Serializable
 data class SyncSnapshotDto(
     val completedLessons: Int = 0,
     val practiceAttempts: Int = 0,
@@ -190,6 +262,7 @@ data class SyncSnapshotDto(
     val xp: Int = 0,
     val level: Int = 1,
     val updatedAtMs: Long = 0L,
+    val lessonJourneys: List<LessonJourneySyncDto> = emptyList(),
 )
 
 @Serializable

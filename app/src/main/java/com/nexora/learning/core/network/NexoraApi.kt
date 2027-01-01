@@ -8,6 +8,15 @@ interface NexoraApi {
     @GET("api/health")
     suspend fun health(): HealthResponse
 
+    @POST("api/gemini/test")
+    suspend fun testGemini(): GeminiTestResponse
+
+    @POST("api/lesson/explain")
+    suspend fun explainLesson(@Body request: LessonExplainRequest): LessonExplainResponse
+
+    @POST("api/lesson/questions")
+    suspend fun generateLessonQuestions(@Body request: LessonQuestionsRequest): LessonQuestionsResponse
+
     @POST("api/tutor/chat")
     suspend fun tutorChat(@Body request: TutorChatRequest): TutorChatResponse
 

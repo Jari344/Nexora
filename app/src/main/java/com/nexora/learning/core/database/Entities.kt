@@ -37,6 +37,27 @@ data class LessonProgressEntity(
     val completedAtMs: Long? = null,
     val bestCheckScore: Int = 0,
     val timeSpentSec: Long = 0L,
+    // Sequential 5-stage learning journey fields (added in DB v4, non-destructive)
+    val currentStage: String = "LEARN", // LEARN, PRACTICE, QUESTIONS, DOUBTS, COMPLETED
+    val learnCompleted: Boolean = false,
+    val learnCompletedAtMs: Long? = null,
+    val learnSectionIndex: Int = 0,
+    val difficultyLevel: String = "Beginner",
+    val practiceCompleted: Boolean = false,
+    val practiceCompletedAtMs: Long? = null,
+    val practiceAnswered: Int = 0,
+    val practiceCorrect: Int = 0,
+    val practiceBestScore: Int = 0,
+    val questionsCompleted: Boolean = false,
+    val questionsCompletedAtMs: Long? = null,
+    val questionsCorrect: Int = 0,
+    val questionsTotal: Int = 0,
+    val questionsBestScore: Int = 0,
+    val doubtsCompleted: Boolean = false,
+    val doubtsCompletedAtMs: Long? = null,
+    val doubtsCount: Int = 0,
+    val xpAwarded: Int = 0,
+    val updatedAtMs: Long = 0L,
 )
 
 @Entity(
@@ -158,8 +179,24 @@ data class ChatMessageEntity(
     val role: String, // "user" or "assistant"
     val mode: String,
     val eli5: Boolean,
-    val source: String, // "backend" or "offline"
+    val source: String, // "backend", "gemini", or "offline"
     val content: String,
+    val createdAtMs: Long,
+    val attachmentLabel: String? = null,
+)
+
+@Entity(
+    tableName = "lesson_ai_cache",
+    indices = [Index(value = ["lessonId"])],
+)
+data class LessonAiCacheEntity(
+    @PrimaryKey val cacheKey: String, // "${lessonId}|${difficulty}|${kind}"
+    val lessonId: String,
+    val difficulty: String,
+    val kind: String, // "LEARN_EXPLANATION", "PRACTICE_SET", "QUESTION_SET"
+    val contentJson: String,
+    val provider: String,
+    val model: String,
     val createdAtMs: Long,
 )
 

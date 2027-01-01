@@ -12,8 +12,11 @@ import com.nexora.learning.core.database.PracticeAttemptEntity
 import com.nexora.learning.core.database.RecentlyViewedEntity
 import com.nexora.learning.core.database.StudySessionEntity
 import com.nexora.learning.core.database.UserProfileEntity
+import com.nexora.learning.core.engine.LessonJourneyEngine
+import com.nexora.learning.core.engine.LessonStage
 import com.nexora.learning.core.engine.ProgressAnalytics
 import com.nexora.learning.core.engine.Sm2Scheduler
+import com.nexora.learning.core.network.LessonJourneySyncDto
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
@@ -107,20 +110,217 @@ class ProgressRepository(private val db: NexoraDatabase) {
     suspend fun setLessonCompleted(courseId: String, lessonId: String, completed: Boolean, checkScore: Int? = null) {
         val now = System.currentTimeMillis()
         val existing = learningDao.getLessonProgress(lessonId)
+        val mergedBest = maxOf(existing?.bestCheckScore ?: 0, checkScore ?: 0)
         learningDao.upsertLessonProgress(
-            LessonProgressEntity(
-                lessonId = lessonId,
-                courseId = courseId,
+            (existing ?: LessonProgressEntity(lessonId = lessonId, courseId = courseId)).copy(
                 completed = completed,
-                completedAtMs = if (completed) now else existing?.completedAtMs,
-                bestCheckScore = maxOf(existing?.bestCheckScore ?: 0, checkScore ?: 0),
-                timeSpentSec = existing?.timeSpentSec ?: 0L,
+                completedAtMs = if (completed) (existing?.completedAtMs ?: now) else existing?.completedAtMs,
+                bestCheckScore = mergedBest,
+                currentStage = if (completed) LessonStage.COMPLETED.name else (existing?.currentStage ?: LessonStage.LEARN.name),
+                learnCompleted = completed || existing?.learnCompleted == true,
+                practiceCompleted = completed || existing?.practiceCompleted == true,
+                questionsCompleted = completed || existing?.questionsCompleted == true,
+                doubtsCompleted = completed || existing?.doubtsCompleted == true,
+                questionsBestScore = maxOf(existing?.questionsBestScore ?: 0, mergedBest),
+                updatedAtMs = now,
             ),
         )
         if (completed) {
             recordStudySession(courseId, lessonId, 60L)
         }
     }
+
+    suspend fun getOrInitLessonProgress(courseId: String, lessonId: String, defaultDifficulty: String = "Beginner"): LessonProgressEntity =
+        learningDao.getLessonProgress(lessonId) ?: LessonProgressEntity(
+            lessonId = lessonId,
+            courseId = courseId,
+            difficultyLevel = defaultDifficulty,
+            currentStage = LessonStage.LEARN.name,
+            updatedAtMs = System.currentTimeMillis(),
+        )
+
+    suspend fun saveLearnProgress(courseId: String, lessonId: String, sectionIndex: Int, difficulty: String) {
+        val existing = getOrInitLessonProgress(courseId, lessonId, difficulty)
+        learningDao.upsertLessonProgress(
+            existing.copy(
+                learnSectionIndex = sectionIndex.coerceAtLeast(0),
+                difficultyLevel = difficulty,
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun completeLearnStage(courseId: String, lessonId: String, difficulty: String) {
+        val now = System.currentTimeMillis()
+        val existing = getOrInitLessonProgress(courseId, lessonId, difficulty)
+        val next = existing.copy(
+            learnCompleted = true,
+            learnCompletedAtMs = existing.learnCompletedAtMs ?: now,
+            difficultyLevel = difficulty,
+            currentStage = if (existing.practiceCompleted) existing.currentStage else LessonStage.PRACTICE.name,
+            updatedAtMs = now,
+        )
+        learningDao.upsertLessonProgress(next)
+        recordStudySession(courseId, lessonId, 90L)
+    }
+
+    suspend fun updatePracticeProgress(
+        courseId: String,
+        lessonId: String,
+        answeredCount: Int,
+        correctCount: Int,
+        totalCount: Int,
+    ) {
+        val now = System.currentTimeMillis()
+        val existing = getOrInitLessonProgress(courseId, lessonId)
+        val pct = if (totalCount > 0) ((correctCount.toFloat() / totalCount) * 100).toInt() else 0
+        learningDao.upsertLessonProgress(
+            existing.copy(
+                practiceAnswered = maxOf(existing.practiceAnswered, answeredCount),
+                practiceCorrect = maxOf(existing.practiceCorrect, correctCount),
+                practiceBestScore = maxOf(existing.practiceBestScore, pct),
+                updatedAtMs = now,
+            ),
+        )
+    }
+
+    suspend fun completePracticeStage(courseId: String, lessonId: String, correctCount: Int, totalCount: Int) {
+        val now = System.currentTimeMillis()
+        val existing = getOrInitLessonProgress(courseId, lessonId)
+        val pct = if (totalCount > 0) ((correctCount.toFloat() / totalCount) * 100).toInt() else 0
+        learningDao.upsertLessonProgress(
+            existing.copy(
+                learnCompleted = true,
+                practiceCompleted = true,
+                practiceCompletedAtMs = existing.practiceCompletedAtMs ?: now,
+                practiceAnswered = maxOf(existing.practiceAnswered, totalCount),
+                practiceCorrect = maxOf(existing.practiceCorrect, correctCount),
+                practiceBestScore = maxOf(existing.practiceBestScore, pct),
+                currentStage = if (existing.questionsCompleted) existing.currentStage else LessonStage.QUESTIONS.name,
+                updatedAtMs = now,
+            ),
+        )
+        recordStudySession(courseId, lessonId, 90L)
+    }
+
+    suspend fun completeQuestionsStage(courseId: String, lessonId: String, correctCount: Int, totalCount: Int) {
+        val now = System.currentTimeMillis()
+        val existing = getOrInitLessonProgress(courseId, lessonId)
+        val pct = if (totalCount > 0) ((correctCount.toFloat() / totalCount) * 100).toInt() else 0
+        val best = maxOf(existing.questionsBestScore, pct)
+        learningDao.upsertLessonProgress(
+            existing.copy(
+                learnCompleted = true,
+                practiceCompleted = true,
+                questionsCompleted = true,
+                questionsCompletedAtMs = existing.questionsCompletedAtMs ?: now,
+                questionsCorrect = maxOf(existing.questionsCorrect, correctCount),
+                questionsTotal = maxOf(existing.questionsTotal, totalCount),
+                questionsBestScore = best,
+                bestCheckScore = maxOf(existing.bestCheckScore, best),
+                currentStage = if (existing.doubtsCompleted) existing.currentStage else LessonStage.DOUBTS.name,
+                updatedAtMs = now,
+            ),
+        )
+        recordAssessment(courseId, "lesson:$lessonId", correctCount, totalCount)
+    }
+
+    suspend fun incrementDoubtCount(courseId: String, lessonId: String) {
+        val existing = getOrInitLessonProgress(courseId, lessonId)
+        learningDao.upsertLessonProgress(
+            existing.copy(
+                doubtsCount = existing.doubtsCount + 1,
+                updatedAtMs = System.currentTimeMillis(),
+            ),
+        )
+    }
+
+    suspend fun finishLessonJourney(courseId: String, lessonId: String): LessonProgressEntity {
+        val now = System.currentTimeMillis()
+        val existing = getOrInitLessonProgress(courseId, lessonId)
+        val computedXp = if (existing.xpAwarded > 0) {
+            existing.xpAwarded
+        } else {
+            LessonJourneyEngine.computeLessonXp(
+                practiceCorrect = existing.practiceCorrect,
+                practiceTotal = existing.practiceAnswered.coerceAtLeast(1),
+                questionsCorrect = existing.questionsCorrect,
+                questionsTotal = existing.questionsTotal.coerceAtLeast(1),
+                doubtsCount = existing.doubtsCount,
+            )
+        }
+        val finalRow = existing.copy(
+            completed = true,
+            completedAtMs = existing.completedAtMs ?: now,
+            learnCompleted = true,
+            learnCompletedAtMs = existing.learnCompletedAtMs ?: now,
+            practiceCompleted = true,
+            practiceCompletedAtMs = existing.practiceCompletedAtMs ?: now,
+            questionsCompleted = true,
+            questionsCompletedAtMs = existing.questionsCompletedAtMs ?: now,
+            doubtsCompleted = true,
+            doubtsCompletedAtMs = existing.doubtsCompletedAtMs ?: now,
+            currentStage = LessonStage.COMPLETED.name,
+            xpAwarded = computedXp,
+            updatedAtMs = now,
+        )
+        learningDao.upsertLessonProgress(finalRow)
+        if (!existing.completed) {
+            recordStudySession(courseId, lessonId, 120L)
+        }
+        return finalRow
+    }
+
+    suspend fun mergeSyncedJourneys(remoteRows: List<LessonJourneySyncDto>) {
+        for (dto in remoteRows) {
+            if (dto.lessonId.isBlank() || dto.courseId.isBlank()) continue
+            val local = learningDao.getLessonProgress(dto.lessonId)
+            val remote = LessonProgressEntity(
+                lessonId = dto.lessonId,
+                courseId = dto.courseId,
+                completed = dto.completed,
+                completedAtMs = if (dto.completed) dto.updatedAtMs.takeIf { it > 0 } else null,
+                bestCheckScore = dto.questionsBestScore,
+                currentStage = dto.currentStage,
+                learnCompleted = dto.learnCompleted,
+                practiceCompleted = dto.practiceCompleted,
+                practiceAnswered = dto.practiceAnswered,
+                practiceCorrect = dto.practiceCorrect,
+                practiceBestScore = dto.practiceBestScore,
+                questionsCompleted = dto.questionsCompleted,
+                questionsCorrect = dto.questionsCorrect,
+                questionsTotal = dto.questionsTotal,
+                questionsBestScore = dto.questionsBestScore,
+                doubtsCompleted = dto.doubtsCompleted,
+                doubtsCount = dto.doubtsCount,
+                xpAwarded = dto.xpAwarded,
+                difficultyLevel = dto.difficultyLevel,
+                updatedAtMs = dto.updatedAtMs,
+            )
+            learningDao.upsertLessonProgress(LessonJourneyEngine.mergeProgressMonotonic(local, remote))
+        }
+    }
+
+    fun toSyncDto(entity: LessonProgressEntity): LessonJourneySyncDto = LessonJourneySyncDto(
+        lessonId = entity.lessonId,
+        courseId = entity.courseId,
+        completed = entity.completed,
+        currentStage = entity.currentStage,
+        learnCompleted = entity.learnCompleted,
+        practiceCompleted = entity.practiceCompleted,
+        practiceAnswered = entity.practiceAnswered,
+        practiceCorrect = entity.practiceCorrect,
+        practiceBestScore = entity.practiceBestScore,
+        questionsCompleted = entity.questionsCompleted,
+        questionsCorrect = entity.questionsCorrect,
+        questionsTotal = entity.questionsTotal,
+        questionsBestScore = entity.questionsBestScore,
+        doubtsCompleted = entity.doubtsCompleted,
+        doubtsCount = entity.doubtsCount,
+        xpAwarded = entity.xpAwarded,
+        difficultyLevel = entity.difficultyLevel,
+        updatedAtMs = entity.updatedAtMs,
+    )
 
     suspend fun recordStudySession(courseId: String?, lessonId: String?, durationSec: Long) {
         val clamped = durationSec.coerceIn(5L, 7_200L)
@@ -137,12 +337,7 @@ class ProgressRepository(private val db: NexoraDatabase) {
         if (lessonId != null && courseId != null) {
             val existing = learningDao.getLessonProgress(lessonId)
             learningDao.upsertLessonProgress(
-                LessonProgressEntity(
-                    lessonId = lessonId,
-                    courseId = courseId,
-                    completed = existing?.completed ?: false,
-                    completedAtMs = existing?.completedAtMs,
-                    bestCheckScore = existing?.bestCheckScore ?: 0,
+                (existing ?: LessonProgressEntity(lessonId = lessonId, courseId = courseId)).copy(
                     timeSpentSec = (existing?.timeSpentSec ?: 0L) + clamped,
                 ),
             )

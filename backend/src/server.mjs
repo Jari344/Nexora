@@ -9,6 +9,9 @@ import {
   generateStructuredLesson,
   generateAdaptivePractice,
   evaluateOpenAnswer,
+  generateSequentialExplain,
+  generateSequentialQuestions,
+  testProviderConnection,
   synthesizeSpeech,
 } from "./providers.mjs";
 import { runCodeTests } from "./codeRunner.mjs";
@@ -88,6 +91,9 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
   const lessonImpl = deps.generateStructuredLesson || generateStructuredLesson;
   const practiceImpl = deps.generateAdaptivePractice || generateAdaptivePractice;
   const evalImpl = deps.evaluateOpenAnswer || evaluateOpenAnswer;
+  const explainImpl = deps.generateSequentialExplain || generateSequentialExplain;
+  const questionsImpl = deps.generateSequentialQuestions || generateSequentialQuestions;
+  const testImpl = deps.testProviderConnection || testProviderConnection;
   const codeImpl = deps.runCodeTests || runCodeTests;
 
   return http.createServer(async (req, res) => {
@@ -156,15 +162,15 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
           sendJson(res, 400, { error: "message must be 1–3500 characters." }, config.corsOrigin);
           return;
         }
-        const key = crypto.createHash("sha256").update(JSON.stringify({ m: message.toLowerCase(), mode: body.mode, eli5: Boolean(body.eli5), doc: body.documentContext?.title || "", h: (body.history || []).length })).digest("hex");
-        if (!body.bypassCache && (!body.history || body.history.length === 0) && cache.has(key)) {
+        const key = crypto.createHash("sha256").update(JSON.stringify({ m: message.toLowerCase(), mode: body.mode, eli5: Boolean(body.eli5), doc: body.documentContext?.title || "", img: Boolean(body.imageBase64), h: (body.history || []).length })).digest("hex");
+        if (!body.bypassCache && !body.imageBase64 && (!body.history || body.history.length === 0) && cache.has(key)) {
           sendJson(res, 200, { ...cache.get(key), cached: true }, config.corsOrigin);
           return;
         }
         const ac = new AbortController();
         res.on("close", () => { if (!res.writableEnded) ac.abort(); });
         const reply = await tutorImpl(config, { ...body, message }, undefined, ac.signal);
-        if (!body.history || body.history.length === 0) {
+        if (!body.imageBase64 && (!body.history || body.history.length === 0)) {
           cache.set(key, reply);
           if (cache.size > config.cacheMaxEntries) cache.delete(cache.keys().next().value);
         }
@@ -287,6 +293,32 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
         }
         store.addReport({ postId: String(body.postId), reason: String(body.reason || "inappropriate").slice(0, 200), atMs: Date.now() });
         sendJson(res, 200, { ok: true }, config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/gemini/test") {
+        const result = await testImpl(config);
+        sendJson(res, 200, result, config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/lesson/explain") {
+        const body = await readJson(req, config.maxBodyBytes);
+        if (!String(body.lessonTitle || "").trim()) {
+          sendJson(res, 400, { error: "lessonTitle is required." }, config.corsOrigin);
+          return;
+        }
+        sendJson(res, 200, await explainImpl(config, body), config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/lesson/questions") {
+        const body = await readJson(req, config.maxBodyBytes);
+        if (!String(body.lessonTitle || "").trim()) {
+          sendJson(res, 400, { error: "lessonTitle is required." }, config.corsOrigin);
+          return;
+        }
+        sendJson(res, 200, await questionsImpl(config, body), config.corsOrigin);
         return;
       }
 

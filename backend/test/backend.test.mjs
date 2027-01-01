@@ -120,3 +120,77 @@ test("unconfigured AI still fails honestly with 503", async () => {
     (err) => err.statusCode === 503 && err.code === "AI_UNCONFIGURED"
   );
 });
+
+test("sequential journey routes + monotonic lessonJourneys sync merge", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nexora-seq-test-"));
+  const store = new NexoraStore(tmpDir);
+  const server = createNexoraServer(loadConfig({ RATE_LIMIT_MAX: "25" }), {
+    store,
+    testProviderConnection: async () => ({ ok: true, provider: "gemini", model: "gemini-2.0-flash", message: "Connected." }),
+    generateSequentialExplain: async (_c, req) => ({
+      provider: "gemini",
+      model: "gemini-2.0-flash",
+      sections: [{ id: "overview", title: req.lessonTitle, body: "Step 1", kind: "OVERVIEW" }],
+    }),
+    generateSequentialQuestions: async (_c, req) => ({
+      provider: "gemini",
+      model: "gemini-2.0-flash",
+      items: [{ id: "q1", type: "MULTI_SELECT", prompt: `Check ${req.lessonTitle}`, options: ["A", "B", "C"], correctIndices: [0, 2], explanation: "A and C." }],
+    }),
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const t = await (await fetch(`${base}/api/gemini/test`, { method: "POST" })).json();
+    assert.equal(t.ok, true);
+    assert.equal(t.provider, "gemini");
+
+    const ex = await (await fetch(`${base}/api/lesson/explain`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseTitle: "AI", lessonTitle: "Gradient Descent", difficulty: "Beginner" }),
+    })).json();
+    assert.equal(ex.sections.length, 1);
+
+    const qs = await (await fetch(`${base}/api/lesson/questions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ courseTitle: "AI", lessonTitle: "Gradient Descent", count: 6 }),
+    })).json();
+    assert.equal(qs.items[0].type, "MULTI_SELECT");
+
+    // Push completed stage first, then push an older incomplete snapshot -> must NOT downgrade
+    await fetch(`${base}/api/sync/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        installationId: "nexora_seq_install_01",
+        snapshot: {
+          completedLessons: 1,
+          xp: 140,
+          lessonJourneys: [{ lessonId: "ml-1-1", courseId: "machine-learning", learnCompleted: true, practiceCompleted: true, questionsBestScore: 90, currentStage: "QUESTIONS" }],
+        },
+      }),
+    });
+    await fetch(`${base}/api/sync/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        installationId: "nexora_seq_install_01",
+        snapshot: {
+          completedLessons: 0,
+          xp: 50,
+          lessonJourneys: [{ lessonId: "ml-1-1", courseId: "machine-learning", learnCompleted: false, practiceCompleted: false, questionsBestScore: 40, currentStage: "LEARN" }],
+        },
+      }),
+    });
+    const pulled = await (await fetch(`${base}/api/sync/pull?installationId=nexora_seq_install_01`)).json();
+    assert.equal(pulled.snapshot.xp, 140);
+    assert.equal(pulled.snapshot.lessonJourneys[0].practiceCompleted, true);
+    assert.equal(pulled.snapshot.lessonJourneys[0].questionsBestScore, 90);
+    assert.equal(pulled.snapshot.lessonJourneys[0].currentStage, "QUESTIONS");
+  } finally {
+    server.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

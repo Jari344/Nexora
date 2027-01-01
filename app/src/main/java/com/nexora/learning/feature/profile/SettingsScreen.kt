@@ -56,15 +56,13 @@ fun SettingsScreen(
     container: AppContainer,
     prefs: UserPreferences,
     onBack: () -> Unit,
+    onOpenGeminiSettings: () -> Unit,
     onResetCompleted: () -> Unit,
 ) {
     val colors = NexoraTheme.colors
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var backendUrl by remember(prefs.aiBackendUrl) { mutableStateOf(prefs.aiBackendUrl) }
-    var testStatus by remember { mutableStateOf<String?>(null) }
-    var testing by remember { mutableStateOf(false) }
     var reminderHour by remember(prefs.reminderHour) { mutableIntStateOf(prefs.reminderHour) }
     var showResetConfirm by remember { mutableStateOf(false) }
 
@@ -115,6 +113,36 @@ fun SettingsScreen(
                 }
             }
 
+            // Google Gemini API Configuration (Dedicated secure screen)
+            item(key = "gemini_api_entry") {
+                val hasKey = remember { container.secureCredentials.hasGeminiApiKey() }
+                val hasGateway = prefs.aiBackendUrl.isNotBlank()
+                NexoraCard(
+                    accentBorder = if (hasKey || hasGateway) colors.success.copy(alpha = 0.4f) else colors.accent.copy(alpha = 0.4f),
+                    onClick = onOpenGeminiSettings,
+                ) {
+                    Text("Google Gemini API Configuration", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        when {
+                            prefs.geminiConnectionMode == "direct" && hasKey -> "Direct BYOK key encrypted & saved · Model: ${prefs.geminiModel}"
+                            prefs.geminiConnectionMode == "gateway" && hasGateway -> "Server Gateway configured · ${prefs.aiBackendUrl}"
+                            hasKey -> "Direct Gemini API key encrypted & saved · Model: ${prefs.geminiModel}"
+                            hasGateway -> "Server Gateway configured · Tap to manage or test"
+                            else -> "Add your Google Gemini API key securely or connect a server gateway to unlock AI lessons, practice, quizzes, and doubt solving with images."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = colors.textSecondary,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    NexoraPrimaryButton(
+                        text = if (hasKey || hasGateway) "Manage Gemini API & Test" else "Configure Google Gemini API",
+                        modifier = Modifier.fillMaxWidth(),
+                        onClick = onOpenGeminiSettings,
+                    )
+                }
+            }
+
             // Anonymous Cloud Progress Sync
             item(key = "cloud_sync") {
                 var syncStatus by remember { mutableStateOf<String?>(null) }
@@ -139,7 +167,8 @@ fun SettingsScreen(
                                         syncStatus = "Configure your NEXORA backend URL above to enable cloud sync."
                                     } else {
                                         val installId = container.preferences.ensureInstallationId()
-                                        val done = container.progress.lessonProgress.first().count { it.completed }
+                                        val allJourneys = container.progress.lessonProgress.first()
+                                        val done = allJourneys.count { it.completed }
                                         val attempts = container.progress.practiceAttempts.first()
                                         val notesCnt = container.progress.notes.first().size
                                         val xp = com.nexora.learning.core.engine.ProgressAnalytics.computeXp(done, attempts.count { it.correct }, 0, 0, 0)
@@ -153,11 +182,12 @@ fun SettingsScreen(
                                                         notesCount = notesCnt,
                                                         xp = xp,
                                                         level = com.nexora.learning.core.engine.ProgressAnalytics.computeLevel(xp),
+                                                        lessonJourneys = allJourneys.map { container.progress.toSyncDto(it) },
                                                     ),
                                                 ),
                                             )
                                             container.preferences.setLastSyncMs(resp.updatedAtMs)
-                                            "Synced anonymously (ID: ${installId.take(10)}…) · $xp XP"
+                                            "Synced anonymously (ID: ${installId.take(10)}…) · ${allJourneys.size} lesson(s) · $xp XP"
                                         }.getOrElse { err -> "Sync failed: ${err.message}" }
                                     }
                                 }
@@ -172,7 +202,12 @@ fun SettingsScreen(
                                     syncStatus = runCatching {
                                         val pulled = api.syncPull(installId).snapshot
                                         if (pulled == null) "No cloud snapshot saved yet."
-                                        else "Cloud snapshot: ${pulled.completedLessons} lessons · ${pulled.xp} XP · Lv.${pulled.level}"
+                                        else {
+                                            if (pulled.lessonJourneys.isNotEmpty()) {
+                                                container.progress.mergeSyncedJourneys(pulled.lessonJourneys)
+                                            }
+                                            "Synced: ${pulled.completedLessons} lessons · ${pulled.lessonJourneys.size} journey(s) · ${pulled.xp} XP · Lv.${pulled.level}"
+                                        }
                                     }.getOrElse { "Pull failed: ${it.message}" }
                                 }
                             }
@@ -255,59 +290,7 @@ fun SettingsScreen(
                 }
             }
 
-            // AI Backend Gateway
-            item(key = "ai_backend") {
-                NexoraCard {
-                    Text("AI Backend Gateway (AI_API_KEY)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Connect your self-hosted NEXORA 2.0 backend configured with env var AI_API_KEY on the server (never put API keys in Android source, APK, or Git). Leave blank to use Local Lesson Coach offline.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    OutlinedTextField(
-                        value = backendUrl,
-                        onValueChange = { backendUrl = it; testStatus = null },
-                        placeholder = { Text("https://api.example.com or http://10.0.2.2:8787", color = colors.textTertiary) },
-                        singleLine = true,
-                        shape = RoundedCornerShape(9.dp),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NexoraPrimaryButton(
-                            text = "Save URL",
-                            modifier = Modifier.weight(1f),
-                            onClick = {
-                                scope.launch {
-                                    container.preferences.setAiConfig(backendUrl)
-                                    testStatus = if (backendUrl.isBlank()) "Cleared — Local Lesson Coach active." else "Backend URL saved."
-                                }
-                            },
-                        )
-                        NexoraSecondaryButton(
-                            text = if (testing) "Checking…" else "Test",
-                            enabled = !testing,
-                            onClick = {
-                                testing = true
-                                scope.launch {
-                                    testStatus = when (val res = container.tutor.checkBackend(backendUrl)) {
-                                        is ConnectionStatus.Unconfigured -> "Unconfigured — Local Lesson Coach active."
-                                        is ConnectionStatus.Connected -> "Connected · v${res.health.version} · provider=${res.health.provider} · stream=${res.health.streamingEnabled}"
-                                        is ConnectionStatus.Error -> "Error: ${res.message}"
-                                    }
-                                    testing = false
-                                }
-                            },
-                        )
-                    }
-                    if (testStatus != null) {
-                        Spacer(Modifier.height(8.dp))
-                        Text(testStatus.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.cyan)
-                    }
-                }
-            }
+            // Legacy backend URL section moved to unified Google Gemini API Configuration above to avoid duplicates.
 
             // Learning Memory & Privacy Controls
             item(key = "memory_privacy") {
@@ -437,6 +420,7 @@ fun SettingsScreen(
                 TextButton(onClick = {
                     scope.launch {
                         ReminderScheduler.cancel(context)
+                        container.secureCredentials.clearGeminiApiKey()
                         container.progress.resetAllUserData()
                         container.preferences.resetAll()
                         showResetConfirm = false

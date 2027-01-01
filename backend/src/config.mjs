@@ -62,7 +62,7 @@ export function loadConfig(env = process.env) {
     rateLimitMax: Number.parseInt(env.RATE_LIMIT_MAX || "40", 10),
     rateLimitWindowMs: Number.parseInt(env.RATE_LIMIT_WINDOW_MS || "60000", 10),
     corsOrigin: env.CORS_ORIGIN || "*",
-    maxBodyBytes: Number.parseInt(env.MAX_BODY_BYTES || "98304", 10),
+    maxBodyBytes: Number.parseInt(env.MAX_BODY_BYTES || "4194304", 10),
     cacheMaxEntries: Number.parseInt(env.CACHE_MAX_ENTRIES || "120", 10),
     codeRunnerTimeoutMs: Number.parseInt(env.CODE_RUNNER_TIMEOUT_MS || "2500", 10),
     enableCodeRunner: String(env.ENABLE_CODE_RUNNER || "true").toLowerCase() === "true",

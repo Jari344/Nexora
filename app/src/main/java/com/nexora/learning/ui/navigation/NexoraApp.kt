@@ -76,6 +76,7 @@ import com.nexora.learning.feature.onboarding.OnboardingScreen
 import com.nexora.learning.feature.practice.FlashcardsScreen
 import com.nexora.learning.feature.practice.PracticeScreen
 import com.nexora.learning.feature.practice.PracticeSessionScreen
+import com.nexora.learning.feature.profile.GeminiSettingsScreen
 import com.nexora.learning.feature.profile.NotesBookmarksScreen
 import com.nexora.learning.feature.profile.ProfileScreen
 import com.nexora.learning.feature.profile.SettingsScreen
@@ -333,6 +334,7 @@ fun NexoraApp(
                             onOpenAssessment = { cid, chId -> navController.navigate(Routes.assessment(cid, chId)) },
                             onOpenTutor = { lid -> navController.navigate(Routes.tutor(lid)) },
                             onOpenNotes = { navController.navigate(Routes.notesBookmarks("notes")) },
+                            onOpenGeminiSettings = { navController.navigate(Routes.GEMINI_SETTINGS) },
                         )
                     }
                     composable(
@@ -403,7 +405,14 @@ fun NexoraApp(
                             container = container,
                             prefs = latestPrefs,
                             onBack = { navController.popBackStack() },
+                            onOpenGeminiSettings = { navController.navigate(Routes.GEMINI_SETTINGS) },
                             onResetCompleted = { navController.navigate(Routes.ONBOARDING) { popUpTo(0) { inclusive = true } } },
+                        )
+                    }
+                    composable(Routes.GEMINI_SETTINGS) {
+                        GeminiSettingsScreen(
+                            container = container,
+                            onBack = { navController.popBackStack() },
                         )
                     }
                 }

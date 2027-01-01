@@ -35,6 +35,7 @@ object Routes {
     const val COMMUNITY = "community"
     const val NOTES_BOOKMARKS = "notes_bookmarks/{tab}"
     const val SETTINGS = "settings"
+    const val GEMINI_SETTINGS = "gemini_settings"
 
     fun course(id: String) = "course/${enc(id)}"
     fun lesson(id: String) = "lesson/${enc(id)}"

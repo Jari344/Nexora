@@ -681,6 +681,60 @@ object NexoraIcons {
         }
     }
 
+    val Eye: ImageVector by lazy {
+        strokeIcon("Eye") {
+            moveTo(2.5f, 12f)
+            curveTo(5f, 7f, 8.2f, 5f, 12f, 5f)
+            curveTo(15.8f, 5f, 19f, 7f, 21.5f, 12f)
+            curveTo(19f, 17f, 15.8f, 19f, 12f, 19f)
+            curveTo(8.2f, 19f, 5f, 17f, 2.5f, 12f); close()
+            moveTo(12f, 9.2f)
+            curveTo(13.55f, 9.2f, 14.8f, 10.45f, 14.8f, 12f)
+            curveTo(14.8f, 13.55f, 13.55f, 14.8f, 12f, 14.8f)
+            curveTo(10.45f, 14.8f, 9.2f, 13.55f, 9.2f, 12f)
+            curveTo(9.2f, 10.45f, 10.45f, 9.2f, 12f, 9.2f); close()
+        }
+    }
+
+    val EyeOff: ImageVector by lazy {
+        strokeIcon("EyeOff") {
+            moveTo(3f, 3f); lineTo(21f, 21f)
+            moveTo(9.9f, 5.2f)
+            curveTo(10.6f, 5.07f, 11.3f, 5f, 12f, 5f)
+            curveTo(15.8f, 5f, 19f, 7f, 21.5f, 12f)
+            curveTo(20.6f, 13.8f, 19.5f, 15.3f, 18.2f, 16.4f)
+            moveTo(6.2f, 7.2f)
+            curveTo(4.7f, 8.4f, 3.5f, 10f, 2.5f, 12f)
+            curveTo(5f, 17f, 8.2f, 19f, 12f, 19f)
+            curveTo(13.4f, 19f, 14.8f, 18.7f, 16f, 18.1f)
+        }
+    }
+
+    val Key: ImageVector by lazy {
+        strokeIcon("Key") {
+            moveTo(8.5f, 8f)
+            curveTo(11f, 8f, 13f, 10f, 13f, 12.5f)
+            curveTo(13f, 15f, 11f, 17f, 8.5f, 17f)
+            curveTo(6f, 17f, 4f, 15f, 4f, 12.5f)
+            curveTo(4f, 10f, 6f, 8f, 8.5f, 8f); close()
+            moveTo(13f, 12.5f); lineTo(21f, 12.5f)
+            moveTo(18f, 12.5f); lineTo(18f, 16f)
+            moveTo(20.5f, 12.5f); lineTo(20.5f, 15f)
+        }
+    }
+
+    val Image: ImageVector by lazy {
+        strokeIcon("Image") {
+            moveTo(4f, 5f); lineTo(20f, 5f); lineTo(20f, 19f); lineTo(4f, 19f); close()
+            moveTo(4f, 15.5f); lineTo(9f, 10.5f); lineTo(14.5f, 16f); lineTo(17f, 13.5f); lineTo(20f, 16.5f)
+            moveTo(15.5f, 8.3f)
+            curveTo(16.1f, 8.3f, 16.6f, 8.8f, 16.6f, 9.4f)
+            curveTo(16.6f, 10f, 16.1f, 10.5f, 15.5f, 10.5f)
+            curveTo(14.9f, 10.5f, 14.4f, 10f, 14.4f, 9.4f)
+            curveTo(14.4f, 8.8f, 14.9f, 8.3f, 15.5f, 8.3f); close()
+        }
+    }
+
     fun forCategory(categoryId: String): ImageVector = when (categoryId.uppercase()) {
         "TECHNOLOGY" -> Code
         "AI", "ARTIFICIAL_INTELLIGENCE" -> Cpu

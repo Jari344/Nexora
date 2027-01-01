@@ -106,9 +106,11 @@ export function buildSystemPrompt({
   eli5 = false,
   action = "ask",
   subjectTitle,
+  chapterTitle,
   lessonTitle,
   lessonSummary,
   lessonKeyConcepts = [],
+  difficulty,
   documentContext = null,
   learningMemory = null,
 }) {
@@ -128,8 +130,12 @@ export function buildSystemPrompt({
     "- Append one final line formatted exactly as: FOLLOWUPS: [\"prompt 1\", \"prompt 2\", \"prompt 3\"]",
   ];
 
-  if (subjectTitle || lessonTitle) {
-    lines.push(`\nContext: ${subjectTitle || "General"}${lessonTitle ? ` — ${lessonTitle}` : ""}`);
+  if (subjectTitle || chapterTitle || lessonTitle) {
+    const parts = [subjectTitle, chapterTitle, lessonTitle].filter(Boolean);
+    lines.push(`\nContext: ${parts.join(" → ")}`);
+  }
+  if (difficulty) {
+    lines.push(`Selected difficulty: ${difficulty}. Adapt vocabulary, pacing, and depth strictly for ${difficulty} learners. Teach prerequisites before testing.`);
   }
   if (lessonSummary) lines.push(`Lesson summary: ${lessonSummary}`);
   if (Array.isArray(lessonKeyConcepts) && lessonKeyConcepts.length > 0) {
@@ -191,4 +197,24 @@ Question: ${prompt}
 Reference: ${expectedAnswer || "Assess factual correctness and depth."}
 Learner answer: ${userAnswer}
 Return STRICT JSON ONLY: { "correct": boolean, "scorePercent": number, "feedback": string, "misconception": string, "improvementTip": string }`;
+}
+
+export function buildSequentialExplainPrompt({ courseTitle, categoryTitle, chapterTitle, lessonTitle, lessonSummary, keyConcepts = [], prerequisites = [], difficulty = "Beginner", referenceBody = "" }) {
+  return `Act as NEXORA's structured personal tutor. Break the lesson "${lessonTitle}" (${categoryTitle ? categoryTitle + " / " : ""}${courseTitle}${chapterTitle ? " / " + chapterTitle : ""}) into 4–5 small, digestible sequential learning sections adapted strictly for ${difficulty} learners.
+Teach before testing. Never skip prerequisite concepts (${prerequisites.join(", ") || "none listed"}).
+Summary: ${lessonSummary}
+Key concepts: ${keyConcepts.join(", ")}
+Reference text: ${String(referenceBody || "").slice(0, 1800)}
+Return STRICT JSON ARRAY ONLY with objects:
+[{"id":"overview","title":"...","body":"Markdown explanation","kind":"OVERVIEW|CONCEPT|EXAMPLE|TAKEAWAYS","bullets":["..."],"codeSnippet":"","walkthroughSteps":["..."],"includeVisuals":false}]`;
+}
+
+export function buildSequentialQuestionsPrompt({ courseTitle, chapterTitle, lessonTitle, lessonSummary, keyConcepts = [], difficulty = "Beginner", count = 8 }) {
+  const n = Math.min(10, Math.max(4, Number(count) || 8));
+  return `Generate ${n} lesson-specific questions strictly aligned with "${lessonTitle}" (${courseTitle}${chapterTitle ? " / " + chapterTitle : ""}) at ${difficulty} level.
+Summary: ${lessonSummary}
+Key concepts: ${keyConcepts.join(", ")}
+Include ALL 4 types: MCQ (single choice), MULTI_SELECT (2-3 correct indices), TRUE_FALSE (options ["True","False"]), and SHORT_ANSWER (keywords + explanation).
+Return STRICT JSON ARRAY ONLY:
+[{"id":"q1","type":"MCQ|MULTI_SELECT|TRUE_FALSE|SHORT_ANSWER","prompt":"...","options":["..."],"correctIndices":[0],"acceptedAnswers":[],"keywords":[],"hint":"...","explanation":"clear constructive explanation"}]`;
 }
