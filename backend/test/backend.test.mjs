@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { loadConfig, resolveProvider, inferProviderFromKey } from "../src/config.mjs";
 import { buildSystemPrompt, normalizeMode, extractFollowUps, TEACHING_MODES } from "../src/prompts.mjs";
-import { generateTutorReply } from "../src/providers.mjs";
+import { generateTutorReply, extractGeminiVisibleText, filterAndRankGeminiModels } from "../src/providers.mjs";
 import { runCodeTests } from "../src/codeRunner.mjs";
 import { NexoraStore } from "../src/storage.mjs";
 import { createNexoraServer } from "../src/server.mjs";
@@ -69,7 +69,7 @@ test("v3 HTTP routes: health, models, anonymous sync, documents, moderated commu
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     const h = await (await fetch(`${base}/api/health`)).json();
-    assert.equal(h.version, "3.0.0");
+    assert.equal(h.version, "2.0.0");
     assert.equal(h.syncEnabled, true);
     assert.equal(h.communityEnabled, true);
 
@@ -192,5 +192,58 @@ test("sequential journey routes + monotonic lessonJourneys sync merge", async ()
   } finally {
     server.close();
     fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("NEXORA 2.0: thought filtering, model discovery ranking, token auth, and course routes", async () => {
+  const visible = extractGeminiVisibleText({
+    candidates: [{
+      finishReason: "STOP",
+      content: { parts: [{ thought: true, text: "thinking..." }, { text: "{\"ok\":true}" }] },
+    }],
+  });
+  assert.equal(visible.text, "{\"ok\":true}");
+  assert.equal(visible.finishReason, "STOP");
+
+  const ranked = filterAndRankGeminiModels([
+    { name: "models/embedding-001", supportedGenerationMethods: ["embedContent"] },
+    { name: "models/gemini-2.5-flash", displayName: "Flash", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-helium", displayName: "Helium", supportedGenerationMethods: ["generateContent"] },
+    { name: "models/gemini-2.5-pro", displayName: "Pro", supportedGenerationMethods: ["generateContent"] },
+  ]);
+  assert.equal(ranked.available.length, 3);
+  assert.equal(ranked.fastRanked[0], "gemini-helium");
+  assert.equal(ranked.strongRanked[0], "gemini-helium");
+
+  const server = createNexoraServer(loadConfig({ NEXORA_APP_TOKEN: "secret-app-token-123", RATE_LIMIT_MAX: "25" }), {
+    discoverGeminiModels: async () => ({ ok: true, provider: "gemini", fastModel: "gemini-2.5-flash", strongModel: "gemini-2.5-pro", verifiedModels: ["gemini-2.5-flash", "gemini-2.5-pro"], availableModels: [], message: "OK" }),
+    discoverCourses: async (_c, req) => ({ provider: "gemini", model: "gemini-2.5-flash", suggestions: [{ topic: req.query, title: `${req.query} Mastery`, category: "Technology", difficulty: "Beginner", estimatedHours: 8 }] }),
+    generateCourseBlueprint: async (_c, req) => ({ provider: "gemini", model: "gemini-2.5-pro", course: { title: `${req.topic} Course`, chapters: [{ title: "Ch 1", lessons: [{ title: "Intro" }] }] } }),
+    generateFullLessonContent: async (_c, req) => ({ provider: "gemini", model: "gemini-2.5-flash", lessonContent: { sections: [{ id: "s1", title: req.lessonTitle, body: "Clear explanation", kind: "OVERVIEW" }], practice: [], questions: [] } }),
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const h = await (await fetch(`${base}/api/health`)).json();
+    assert.equal(h.authRequired, true);
+
+    const denied = await fetch(`${base}/api/gemini/discover`);
+    assert.equal(denied.status, 401);
+
+    const headers = { "Content-Type": "application/json", "X-Nexora-Token": "secret-app-token-123" };
+    const disc = await (await fetch(`${base}/api/gemini/discover`, { headers })).json();
+    assert.equal(disc.ok, true);
+    assert.equal(disc.fastModel, "gemini-2.5-flash");
+
+    const found = await (await fetch(`${base}/api/courses/discover`, { method: "POST", headers, body: JSON.stringify({ query: "Python" }) })).json();
+    assert.equal(found.suggestions[0].title, "Python Mastery");
+
+    const course = await (await fetch(`${base}/api/courses/generate`, { method: "POST", headers, body: JSON.stringify({ topic: "Python" }) })).json();
+    assert.equal(course.course.chapters.length, 1);
+
+    const lesson = await (await fetch(`${base}/api/courses/lesson/generate`, { method: "POST", headers, body: JSON.stringify({ courseTitle: "Python", lessonTitle: "Variables" }) })).json();
+    assert.equal(lesson.lessonContent.sections[0].title, "Variables");
+  } finally {
+    server.close();
   }
 });

@@ -11,6 +11,18 @@ interface NexoraApi {
     @POST("api/gemini/test")
     suspend fun testGemini(): GeminiTestResponse
 
+    @POST("api/gemini/discover")
+    suspend fun discoverGeminiModels(): GeminiDiscoverResponse
+
+    @POST("api/courses/discover")
+    suspend fun discoverCourses(@Body request: CourseDiscoverRequest): CourseDiscoverResponse
+
+    @POST("api/courses/generate")
+    suspend fun generateCourse(@Body request: CourseGenerateRequest): CourseGenerateResponse
+
+    @POST("api/courses/lesson/generate")
+    suspend fun generateFullLesson(@Body request: FullLessonGenerateRequest): FullLessonGenerateResponse
+
     @POST("api/lesson/explain")
     suspend fun explainLesson(@Body request: LessonExplainRequest): LessonExplainResponse
 

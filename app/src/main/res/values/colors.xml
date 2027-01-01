@@ -1,6 +1,7 @@
 <resources>
-    <color name="nexora_dark_bg">#0B0D12</color>
-    <color name="nexora_light_bg">#F6F7FA</color>
-    <color name="nexora_violet">#8B7CFF</color>
-    <color name="nexora_cyan">#34C6D3</color>
+    <color name="nexora_dark_bg">#08090B</color>
+    <color name="nexora_surface">#121316</color>
+    <color name="nexora_light_bg">#F5F6F8</color>
+    <color name="nexora_orange">#FF7900</color>
+    <color name="nexora_orange_light">#FF9D32</color>
 </resources>

@@ -37,6 +37,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -46,8 +48,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Restrained flat tonal panel with crisp 1dp hairline border.
- * Avoids heavy drop shadows, neon glows, and excessive corner rounding.
+ * NEXORA 2.0 dark glass surface card (#17191D) with crisp subtle dark grey hairline border.
  */
 @Composable
 fun NexoraCard(
@@ -66,9 +67,9 @@ fun NexoraCard(
         animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
         label = "card_press",
     )
-    val shape = RoundedCornerShape(12.dp)
+    val shape = RoundedCornerShape(18.dp)
     val bgColor = if (elevated) colors.surfaceElevated else colors.surface
-    val borderColor = accentBorder ?: if (pressed && onClick != null) colors.accent.copy(alpha = 0.5f) else colors.border
+    val borderColor = accentBorder ?: if (pressed && onClick != null) colors.accent.copy(alpha = 0.55f) else colors.border
 
     Surface(
         modifier = modifier
@@ -92,12 +93,15 @@ fun NexoraCard(
         color = bgColor,
         border = BorderStroke(1.dp, borderColor),
         tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+        shadowElevation = if (colors.isDark) 6.dp else 1.dp,
     ) {
         Column(modifier = Modifier.padding(padding), content = content)
     }
 }
 
+/**
+ * Signature luminous orange pill CTA button matching nex.png.
+ */
 @Composable
 fun NexoraPrimaryButton(
     text: String,
@@ -108,25 +112,54 @@ fun NexoraPrimaryButton(
     containerColor: Color = NexoraTheme.colors.accent,
 ) {
     val colors = NexoraTheme.colors
+    val interactionSource = remember { MutableInteractionSource() }
+    val pressed by interactionSource.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed && enabled) 0.975f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium),
+        label = "cta_scale",
+    )
+    val shape = RoundedCornerShape(28.dp)
+    val inkColor = if (containerColor == colors.accent || containerColor == colors.accentSecondary) {
+        colors.onAccent
+    } else if (containerColor == colors.success) {
+        Color(0xFF07140D)
+    } else {
+        Color.White
+    }
+
     Button(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(48.dp),
-        shape = RoundedCornerShape(10.dp),
+        interactionSource = interactionSource,
+        modifier = modifier
+            .height(52.dp)
+            .graphicsLayer { scaleX = scale; scaleY = scale }
+            .then(
+                if (enabled && colors.isDark && containerColor == colors.accent) {
+                    Modifier.shadow(
+                        elevation = 14.dp,
+                        shape = shape,
+                        ambientColor = colors.accent.copy(alpha = 0.45f),
+                        spotColor = colors.accent.copy(alpha = 0.45f),
+                    )
+                } else Modifier,
+            ),
+        shape = shape,
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
-            contentColor = colors.onAccent,
+            contentColor = inkColor,
             disabledContainerColor = colors.surfaceElevated,
             disabledContentColor = colors.textTertiary,
         ),
         elevation = ButtonDefaults.buttonElevation(0.dp, 0.dp, 0.dp),
-        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 22.dp, vertical = 12.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+        Text(text = text, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -137,25 +170,32 @@ fun NexoraSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     icon: ImageVector? = null,
+    accentOutline: Boolean = false,
 ) {
     val colors = NexoraTheme.colors
+    val borderCol = when {
+        !enabled -> colors.borderSubtle
+        accentOutline -> colors.accent
+        else -> colors.border
+    }
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = modifier.height(46.dp),
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, if (enabled) colors.border else colors.borderSubtle),
+        modifier = modifier.height(50.dp),
+        shape = RoundedCornerShape(28.dp),
+        border = BorderStroke(1.dp, borderCol),
         colors = ButtonDefaults.outlinedButtonColors(
-            contentColor = colors.textPrimary,
+            containerColor = if (accentOutline && enabled) colors.accentMuted.copy(alpha = 0.55f) else colors.surfaceElevated.copy(alpha = 0.65f),
+            contentColor = if (accentOutline && enabled) colors.accentSecondary else colors.textPrimary,
             disabledContentColor = colors.textTertiary,
         ),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 18.dp, vertical = 10.dp),
     ) {
         if (icon != null) {
             Icon(icon, contentDescription = null, modifier = Modifier.size(17.dp))
             Spacer(Modifier.width(8.dp))
         }
-        Text(text = text, style = MaterialTheme.typography.labelLarge)
+        Text(text = text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -168,10 +208,10 @@ fun NexoraTag(
 ) {
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(6.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(containerColor)
-            .border(1.dp, color.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .border(1.dp, color.copy(alpha = 0.25f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 9.dp, vertical = 3.5.dp),
     ) {
         Text(
             text = text,
@@ -192,7 +232,7 @@ fun NexoraFilterChip(
 ) {
     val colors = NexoraTheme.colors
     val bg by animateColorAsState(
-        if (selected) colors.accentMuted else colors.surface,
+        if (selected) colors.accentMuted else colors.surfaceElevated,
         label = "chip_bg",
     )
     val borderColor by animateColorAsState(
@@ -200,17 +240,17 @@ fun NexoraFilterChip(
         label = "chip_border",
     )
     val textColor by animateColorAsState(
-        if (selected) colors.accent else colors.textSecondary,
+        if (selected) colors.accentSecondary else colors.textSecondary,
         label = "chip_text",
     )
 
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(bg)
-            .border(1.dp, borderColor, RoundedCornerShape(8.dp))
+            .border(1.dp, borderColor, RoundedCornerShape(20.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 7.dp),
+            .padding(horizontal = 14.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -226,8 +266,8 @@ fun NexoraFilterChip(
 fun NexoraProgressBar(
     progress: Float,
     modifier: Modifier = Modifier,
-    height: Dp = 5.dp,
-    color: Color = NexoraTheme.colors.cyan,
+    height: Dp = 6.dp,
+    color: Color = NexoraTheme.colors.accent,
     trackColor: Color = NexoraTheme.colors.borderSubtle,
 ) {
     val animated by animateFloatAsState(
@@ -247,7 +287,13 @@ fun NexoraProgressBar(
                 .fillMaxWidth(animated)
                 .height(height)
                 .clip(RoundedCornerShape(height))
-                .background(color),
+                .background(
+                    if (color == NexoraTheme.colors.accent) {
+                        Brush.horizontalGradient(listOf(NexoraTheme.colors.accent, NexoraTheme.colors.accentSecondary))
+                    } else {
+                        Brush.horizontalGradient(listOf(color, color))
+                    },
+                ),
         )
     }
 }
@@ -271,6 +317,7 @@ fun NexoraSectionHeader(
                 text = title,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.textPrimary,
+                fontWeight = FontWeight.SemiBold,
             )
             if (!subtitle.isNullOrBlank()) {
                 Spacer(Modifier.height(2.dp))
@@ -285,9 +332,9 @@ fun NexoraSectionHeader(
             Text(
                 text = actionLabel,
                 style = MaterialTheme.typography.labelLarge,
-                color = colors.accent,
+                color = colors.accentSecondary,
                 modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .clickable(onClick = onAction)
                     .padding(horizontal = 6.dp, vertical = 4.dp),
             )
@@ -304,7 +351,7 @@ fun NexoraMetricCell(
     modifier: Modifier = Modifier,
 ) {
     val colors = NexoraTheme.colors
-    NexoraCard(modifier = modifier, padding = 12.dp) {
+    NexoraCard(modifier = modifier, elevated = true, padding = 13.dp) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -312,11 +359,11 @@ fun NexoraMetricCell(
             Box(
                 modifier = Modifier
                     .size(28.dp)
-                    .clip(RoundedCornerShape(7.dp))
+                    .clip(CircleShape)
                     .background(tint.copy(alpha = 0.14f)),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(16.dp))
+                Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(15.dp))
             }
             Text(
                 text = label,
@@ -341,15 +388,16 @@ fun NexoraSearchTrigger(
     placeholder: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    trailingFilterIcon: Boolean = false,
 ) {
     val colors = NexoraTheme.colors
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(50.dp)
-            .clip(RoundedCornerShape(11.dp))
-            .background(colors.surface)
-            .border(1.dp, colors.border, RoundedCornerShape(11.dp))
+            .height(52.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(colors.surfaceElevated)
+            .border(1.dp, colors.border, RoundedCornerShape(16.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -357,7 +405,7 @@ fun NexoraSearchTrigger(
         Icon(
             imageVector = NexoraIcons.Search,
             contentDescription = "Search",
-            tint = colors.textTertiary,
+            tint = colors.textSecondary,
             modifier = Modifier.size(19.dp),
         )
         Spacer(Modifier.width(10.dp))
@@ -369,6 +417,18 @@ fun NexoraSearchTrigger(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
+        if (trailingFilterIcon) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(colors.surface)
+                    .border(1.dp, colors.border, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(NexoraIcons.Filter, contentDescription = "Filters", tint = colors.textSecondary, modifier = Modifier.size(16.dp))
+            }
+        }
     }
 }
 
@@ -376,22 +436,22 @@ fun NexoraSearchTrigger(
 fun NexoraIconBadge(
     icon: ImageVector,
     tint: Color,
-    size: Dp = 40.dp,
+    size: Dp = 42.dp,
     modifier: Modifier = Modifier,
 ) {
     Box(
         modifier = modifier
             .size(size)
-            .clip(RoundedCornerShape(10.dp))
-            .background(tint.copy(alpha = 0.12f))
-            .border(1.dp, tint.copy(alpha = 0.24f), RoundedCornerShape(10.dp)),
+            .clip(RoundedCornerShape(12.dp))
+            .background(tint.copy(alpha = 0.14f))
+            .border(1.dp, tint.copy(alpha = 0.28f), RoundedCornerShape(12.dp)),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
             tint = tint,
-            modifier = Modifier.size(size * 0.52f),
+            modifier = Modifier.size(size * 0.50f),
         )
     }
 }
@@ -413,10 +473,10 @@ fun NexoraTopBar(
         if (onBack != null) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(colors.surface)
-                    .border(1.dp, colors.border, RoundedCornerShape(9.dp))
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(colors.surfaceElevated)
+                    .border(1.dp, colors.border, CircleShape)
                     .clickable(onClick = onBack),
                 contentAlignment = Alignment.Center,
             ) {
@@ -466,20 +526,20 @@ fun NexoraEmptyState(
     modifier: Modifier = Modifier,
 ) {
     val colors = NexoraTheme.colors
-    NexoraCard(modifier = modifier.fillMaxWidth(), padding = 24.dp) {
+    NexoraCard(modifier = modifier.fillMaxWidth(), elevated = true, padding = 24.dp) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(54.dp)
                     .clip(CircleShape)
-                    .background(colors.surfaceElevated)
-                    .border(1.dp, colors.border, CircleShape),
+                    .background(colors.accentMuted)
+                    .border(1.dp, colors.accent.copy(alpha = 0.35f), CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
-                Icon(icon, contentDescription = null, tint = colors.textSecondary, modifier = Modifier.size(22.dp))
+                Icon(icon, contentDescription = null, tint = colors.accentSecondary, modifier = Modifier.size(24.dp))
             }
             Spacer(Modifier.height(14.dp))
             Text(text = title, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
@@ -491,7 +551,7 @@ fun NexoraEmptyState(
                 modifier = Modifier.padding(horizontal = 8.dp),
             )
             if (actionLabel != null && onAction != null) {
-                Spacer(Modifier.height(16.dp))
+                Spacer(Modifier.height(18.dp))
                 NexoraPrimaryButton(text = actionLabel, onClick = onAction)
             }
         }

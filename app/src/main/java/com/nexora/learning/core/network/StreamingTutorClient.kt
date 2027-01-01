@@ -34,11 +34,27 @@ object StreamingTutorClient {
         explicitNulls = false
     }
 
+    @Volatile
+    private var appTokenProvider: () -> String? = { null }
+
+    fun setAppTokenProvider(provider: () -> String?) {
+        appTokenProvider = provider
+    }
+
     private val client: OkHttpClient by lazy {
         OkHttpClient.Builder()
             .connectTimeout(12, TimeUnit.SECONDS)
             .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(15, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val token = appTokenProvider()?.trim()
+                val req = if (!token.isNullOrEmpty()) {
+                    chain.request().newBuilder().header("X-Nexora-Token", token).build()
+                } else {
+                    chain.request()
+                }
+                chain.proceed(req)
+            }
             .retryOnConnectionFailure(false)
             .build()
     }

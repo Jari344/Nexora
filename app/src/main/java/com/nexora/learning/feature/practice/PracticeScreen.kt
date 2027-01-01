@@ -99,7 +99,7 @@ fun PracticeScreen(
                 Text("Practice Lab", style = MaterialTheme.typography.headlineLarge, color = colors.textPrimary)
                 Spacer(Modifier.height(3.dp))
                 Text(
-                    "Active problem solving with progressive hints — never spoiling answers early.",
+                    "Active problem solving with AI-generated exercises & hints — never spoiling answers early.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = colors.textTertiary,
                 )
@@ -148,7 +148,7 @@ fun PracticeScreen(
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                NexoraTag("Adaptive AI Practice available when backend connected", color = colors.cyan, containerColor = colors.cyanMuted)
+                NexoraTag("Generate courses in Explore AI for tailored lesson practice", color = colors.accentSecondary, containerColor = colors.accentMuted)
             }
         }
 

@@ -341,8 +341,8 @@ fun highlightGenericCode(source: String): AnnotatedString = buildAnnotatedString
     }
     Regex("\\b[A-Za-z_][A-Za-z0-9_]*\\b").findAll(source).forEach { m ->
         when (m.value) {
-            in keywords -> addStyle(SpanStyle(color = Color(0xFFA799FF), fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
-            in builtins -> addStyle(SpanStyle(color = Color(0xFF4CD3DF)), m.range.first, m.range.last + 1)
+            in keywords -> addStyle(SpanStyle(color = Color(0xFFFF9D32), fontWeight = FontWeight.SemiBold), m.range.first, m.range.last + 1)
+            in builtins -> addStyle(SpanStyle(color = Color(0xFF4FB0E8)), m.range.first, m.range.last + 1)
         }
     }
     Regex("\"[^\"]*\"|'[^']*'").findAll(source).forEach {

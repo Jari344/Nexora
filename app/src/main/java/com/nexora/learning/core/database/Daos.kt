@@ -261,3 +261,134 @@ interface EcosystemDao {
     @Query("UPDATE community_posts SET reported = 1 WHERE id = :postId")
     suspend fun markPostReported(postId: String)
 }
+
+@Dao
+interface AuthDao {
+    @Query("SELECT * FROM user_accounts WHERE email = :email LIMIT 1")
+    suspend fun findByEmail(email: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_accounts WHERE id = :id LIMIT 1")
+    suspend fun findById(id: String): UserAccountEntity?
+
+    @Query("SELECT * FROM user_accounts ORDER BY lastLoginMs DESC LIMIT 1")
+    fun observeLatestAccount(): Flow<UserAccountEntity?>
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAccount(account: UserAccountEntity)
+
+    @Update
+    suspend fun updateAccount(account: UserAccountEntity)
+}
+
+@Dao
+interface AiCourseDao {
+    @Query("SELECT * FROM ai_courses ORDER BY lastAccessedMs DESC")
+    fun observeAllCourses(): Flow<List<AiCourseEntity>>
+
+    @Query("SELECT * FROM ai_courses ORDER BY lastAccessedMs DESC")
+    suspend fun getAllCourses(): List<AiCourseEntity>
+
+    @Query("SELECT * FROM ai_courses WHERE id = :courseId LIMIT 1")
+    suspend fun getCourse(courseId: String): AiCourseEntity?
+
+    @Query("SELECT * FROM ai_courses WHERE topicNormalized = :topicNorm AND LOWER(difficulty) = LOWER(:difficulty) LIMIT 1")
+    suspend fun findDuplicateCourse(topicNorm: String, difficulty: String): AiCourseEntity?
+
+    @Query("SELECT * FROM ai_courses WHERE topicNormalized LIKE '%' || :query || '%' OR LOWER(title) LIKE '%' || :query || '%' ORDER BY lastAccessedMs DESC")
+    suspend fun searchCourses(query: String): List<AiCourseEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertCourse(course: AiCourseEntity)
+
+    @Query("UPDATE ai_courses SET lastAccessedMs = :ms WHERE id = :courseId")
+    suspend fun touchCourse(courseId: String, ms: Long)
+
+    @Query("UPDATE ai_courses SET isBookmarked = :bookmarked WHERE id = :courseId")
+    suspend fun setCourseBookmarked(courseId: String, bookmarked: Boolean)
+
+    @Query("DELETE FROM ai_courses WHERE id = :courseId")
+    suspend fun deleteCourse(courseId: String)
+
+    // Chapters
+    @Query("SELECT * FROM ai_chapters WHERE courseId = :courseId ORDER BY orderIndex ASC")
+    suspend fun getChaptersForCourse(courseId: String): List<AiChapterEntity>
+
+    @Query("SELECT * FROM ai_chapters ORDER BY courseId, orderIndex ASC")
+    fun observeAllChapters(): Flow<List<AiChapterEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertChapters(chapters: List<AiChapterEntity>)
+
+    @Query("DELETE FROM ai_chapters WHERE courseId = :courseId")
+    suspend fun deleteChaptersForCourse(courseId: String)
+
+    // Lessons
+    @Query("SELECT * FROM ai_lessons WHERE courseId = :courseId ORDER BY orderIndex ASC")
+    suspend fun getLessonsForCourse(courseId: String): List<AiLessonEntity>
+
+    @Query("SELECT * FROM ai_lessons WHERE id = :lessonId LIMIT 1")
+    suspend fun getLesson(lessonId: String): AiLessonEntity?
+
+    @Query("SELECT * FROM ai_lessons ORDER BY courseId, orderIndex ASC")
+    fun observeAllLessons(): Flow<List<AiLessonEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLesson(lesson: AiLessonEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertLessons(lessons: List<AiLessonEntity>)
+
+    @Query("DELETE FROM ai_lessons WHERE courseId = :courseId")
+    suspend fun deleteLessonsForCourse(courseId: String)
+
+    // Practice items
+    @Query("SELECT * FROM ai_practice_items WHERE lessonId = :lessonId ORDER BY orderIndex ASC")
+    suspend fun getPracticeForLesson(lessonId: String): List<AiPracticeItemEntity>
+
+    @Query("DELETE FROM ai_practice_items WHERE lessonId = :lessonId")
+    suspend fun deletePracticeForLesson(lessonId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertPracticeItems(items: List<AiPracticeItemEntity>)
+
+    @Query("DELETE FROM ai_practice_items WHERE courseId = :courseId")
+    suspend fun deletePracticeForCourse(courseId: String)
+
+    // Assessment questions
+    @Query("SELECT * FROM ai_questions WHERE lessonId = :lessonId ORDER BY orderIndex ASC")
+    suspend fun getQuestionsForLesson(lessonId: String): List<AiQuestionEntity>
+
+    @Query("DELETE FROM ai_questions WHERE lessonId = :lessonId")
+    suspend fun deleteQuestionsForLesson(lessonId: String)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertQuestions(items: List<AiQuestionEntity>)
+
+    @Query("DELETE FROM ai_questions WHERE courseId = :courseId")
+    suspend fun deleteQuestionsForCourse(courseId: String)
+
+    // User answers
+    @Query("SELECT * FROM user_answers ORDER BY answeredAtMs DESC LIMIT 200")
+    fun observeRecentAnswers(): Flow<List<UserAnswerEntity>>
+
+    @Query("SELECT * FROM user_answers WHERE lessonId = :lessonId ORDER BY answeredAtMs DESC")
+    suspend fun getAnswersForLesson(lessonId: String): List<UserAnswerEntity>
+
+    @Insert
+    suspend fun insertAnswer(answer: UserAnswerEntity)
+}
+
+@Dao
+interface AiModelConfigDao {
+    @Query("SELECT * FROM ai_model_configs WHERE id = 1 LIMIT 1")
+    fun observeConfig(): Flow<AiModelConfigEntity?>
+
+    @Query("SELECT * FROM ai_model_configs WHERE id = 1 LIMIT 1")
+    suspend fun getConfig(): AiModelConfigEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertConfig(config: AiModelConfigEntity)
+
+    @Query("DELETE FROM ai_model_configs")
+    suspend fun clearConfig()
+}

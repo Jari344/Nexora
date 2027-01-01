@@ -1,41 +1,25 @@
 package com.nexora.learning.data.repository
 
 import android.content.Context
+import com.nexora.learning.core.database.AiChapterEntity
+import com.nexora.learning.core.database.AiCourseEntity
+import com.nexora.learning.core.database.AiLessonEntity
+import com.nexora.learning.core.database.NexoraDatabase
 import com.nexora.learning.data.model.CareerRoadmap
-import com.nexora.learning.data.model.CodeTraceStep
+import com.nexora.learning.data.model.Chapter
 import com.nexora.learning.data.model.Course
-import com.nexora.learning.data.model.DiagramSpec
 import com.nexora.learning.data.model.FlashcardItem
 import com.nexora.learning.data.model.Lesson
-import com.nexora.learning.data.model.PracticeExercise
 import com.nexora.learning.data.model.PracticeItem
-import com.nexora.learning.data.model.SimulationSpec
+import com.nexora.learning.data.model.QuizQuestion
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-
-@Serializable
-private data class LessonOverlay(
-    val durationMin: Int? = null,
-    val introduction: String? = null,
-    val whyItMatters: String? = null,
-    val prerequisites: List<String>? = null,
-    val explanation: String? = null,
-    val exampleWalkthrough: List<String>? = null,
-    val diagram: DiagramSpec? = null,
-    val misconceptions: List<String>? = null,
-    val practicalApplication: String? = null,
-    val furtherLearning: List<String>? = null,
-    val practiceExercises: List<PracticeExercise>? = null,
-    val codeTrace: List<CodeTraceStep>? = null,
-    val simulation: SimulationSpec? = null,
-    val jurisdiction: String? = null,
-    val authoritativeRefs: List<String>? = null,
-    val legalDisclaimer: String? = null,
-)
 
 data class LessonRef(
     val course: Course,
@@ -55,163 +39,132 @@ data class SearchHit(
     val score: Int = 0,
 )
 
-class CurriculumRepository(context: Context) {
-
-    private val appContext = context.applicationContext
+/**
+ * NEXORA 2.0 Course Repository backed EXCLUSIVELY by AI-generated courses persisted in Room.
+ * ZERO preloaded JSON catalogues, ZERO hardcoded courses, ZERO static demo lessons.
+ */
+class CurriculumRepository(
+    @Suppress("UNUSED_PARAMETER") context: Context,
+    private val db: NexoraDatabase,
+) {
     private val json = Json { ignoreUnknownKeys = true }
     private val mutex = Mutex()
 
     @Volatile private var loaded = false
-    @Volatile private var coursesList: List<Course> = emptyList()
+    private val _coursesFlow = MutableStateFlow<List<Course>>(emptyList())
+    val coursesFlow: StateFlow<List<Course>> = _coursesFlow.asStateFlow()
+
     @Volatile private var coursesById: Map<String, Course> = emptyMap()
     @Volatile private var lessonsById: Map<String, LessonRef> = emptyMap()
-    @Volatile private var practiceList: List<PracticeItem> = emptyList()
-    @Volatile private var flashcardsList: List<FlashcardItem> = emptyList()
-    @Volatile private var careersList: List<CareerRoadmap> = emptyList()
-    @Volatile private var careersById: Map<String, CareerRoadmap> = emptyMap()
+    @Volatile private var courseEntitiesById: Map<String, AiCourseEntity> = emptyMap()
+    @Volatile private var lessonEntitiesById: Map<String, AiLessonEntity> = emptyMap()
 
     suspend fun ensureLoaded() {
         if (loaded) return
         mutex.withLock {
             if (loaded) return
-            withContext(Dispatchers.IO) {
-                val overlays = mutableMapOf<String, LessonOverlay>()
-                listOf("curriculum/flagship_lessons.json", "curriculum/flagship_more.json").forEach { path ->
-                    readAsset(path)?.let { raw ->
-                        runCatching { json.decodeFromString<Map<String, LessonOverlay>>(raw) }
-                            .getOrNull()?.let { overlays.putAll(it) }
-                    }
-                }
+            reloadFromDatabase()
+            loaded = true
+        }
+    }
 
-                val courseFiles = listOf(
-                    "curriculum/catalog_tech.json",
-                    "curriculum/catalog_ai.json",
-                    "curriculum/catalog_science.json",
-                    "curriculum/catalog_other.json",
+    suspend fun reloadFromDatabase() = withContext(Dispatchers.IO) {
+        val aiDao = db.aiCourseDao()
+        val courseRows = aiDao.getAllCourses()
+        val rebuilt = mutableListOf<Course>()
+        val lessonMap = mutableMapOf<String, LessonRef>()
+        val lessonRowMap = mutableMapOf<String, AiLessonEntity>()
+
+        for (cRow in courseRows) {
+            val chRows = aiDao.getChaptersForCourse(cRow.id)
+            val lRows = aiDao.getLessonsForCourse(cRow.id)
+            val lByChapter = lRows.groupBy { it.chapterId }
+
+            val chapters = chRows.map { ch ->
+                val lessons = lByChapter[ch.id].orEmpty().sortedBy { it.orderIndex }.map { l ->
+                    lessonRowMap[l.id] = l
+                    val objectives = decodeStringList(l.objectivesJson)
+                    val concepts = decodeStringList(l.keyConceptsJson)
+                    Lesson(
+                        id = l.id,
+                        title = l.title,
+                        durationMin = l.durationMin.coerceAtLeast(5),
+                        summary = l.summary,
+                        introduction = l.summary,
+                        whyItMatters = objectives.firstOrNull().orEmpty(),
+                        prerequisites = decodeStringList(cRow.prerequisitesJson),
+                        explanation = if (l.hasFullContent) l.summary else "",
+                        eli5 = "",
+                        exampleTitle = l.quickTip.take(40),
+                        exampleBody = l.quickTip,
+                        keyConcepts = concepts,
+                        realWorldApps = emptyList(),
+                        revisionNotes = objectives,
+                    )
+                }
+                Chapter(
+                    id = ch.id,
+                    title = ch.title,
+                    summary = ch.summary,
+                    lessons = lessons,
+                    chapterTest = runCatching { json.decodeFromString<List<QuizQuestion>>(ch.chapterTestJson) }.getOrDefault(emptyList()),
                 )
-                val allCourses = mutableListOf<Course>()
-                for (path in courseFiles) {
-                    val raw = readAsset(path) ?: continue
-                    val parsed = json.decodeFromString<List<Course>>(raw)
-                    allCourses.addAll(parsed.map { c -> enrichCourse(c, overlays) })
+            }
+
+            val course = Course(
+                id = cRow.id,
+                categoryId = cRow.categoryId,
+                categoryTitle = cRow.categoryTitle,
+                title = cRow.title,
+                shortDescription = cRow.shortDescription,
+                introduction = cRow.introduction,
+                difficulty = cRow.difficulty,
+                estimatedHours = cRow.estimatedHours.coerceAtLeast(1),
+                prerequisites = decodeStringList(cRow.prerequisitesJson),
+                objectives = decodeStringList(cRow.objectivesJson),
+                skills = decodeStringList(cRow.skillsJson),
+                chapters = chapters,
+                finalAssessment = runCatching { json.decodeFromString<List<QuizQuestion>>(cRow.finalAssessmentJson) }.getOrDefault(emptyList()),
+            )
+            rebuilt.add(course)
+            for (ch in chapters) {
+                for (l in ch.lessons) {
+                    lessonMap[l.id] = LessonRef(course, ch.id, ch.title, l)
                 }
-
-                val lessonMap = mutableMapOf<String, LessonRef>()
-                for (course in allCourses) {
-                    for (chapter in course.chapters) {
-                        for (lesson in chapter.lessons) {
-                            lessonMap[lesson.id] = LessonRef(
-                                course = course,
-                                chapterId = chapter.id,
-                                chapterTitle = chapter.title,
-                                lesson = lesson,
-                            )
-                        }
-                    }
-                }
-
-                val practice = readAsset("curriculum/practice_bank.json")
-                    ?.let { json.decodeFromString<List<PracticeItem>>(it) }
-                    ?: emptyList()
-                val cards = readAsset("curriculum/flashcards.json")
-                    ?.let { json.decodeFromString<List<FlashcardItem>>(it) }
-                    ?: emptyList()
-                val careers = readAsset("curriculum/careers.json")
-                    ?.let { json.decodeFromString<List<CareerRoadmap>>(it) }
-                    ?: emptyList()
-
-                coursesList = allCourses
-                coursesById = allCourses.associateBy { it.id }
-                lessonsById = lessonMap
-                practiceList = practice
-                flashcardsList = cards
-                careersList = careers
-                careersById = careers.associateBy { it.id }
-                loaded = true
             }
         }
+
+        courseEntitiesById = courseRows.associateBy { it.id }
+        lessonEntitiesById = lessonRowMap
+        coursesById = rebuilt.associateBy { it.id }
+        lessonsById = lessonMap
+        _coursesFlow.value = rebuilt
     }
 
-    private fun enrichCourse(course: Course, overlays: Map<String, LessonOverlay>): Course {
-        val enrichedChapters = course.chapters.map { ch ->
-            ch.copy(
-                lessons = ch.lessons.map { l ->
-                    val ov = overlays[l.id]
-                    val merged = if (ov != null) {
-                        l.copy(
-                            durationMin = ov.durationMin ?: l.durationMin,
-                            introduction = ov.introduction ?: l.introduction,
-                            whyItMatters = ov.whyItMatters ?: l.whyItMatters,
-                            prerequisites = ov.prerequisites ?: l.prerequisites,
-                            explanation = ov.explanation ?: l.explanation,
-                            exampleWalkthrough = ov.exampleWalkthrough ?: l.exampleWalkthrough,
-                            diagram = ov.diagram ?: l.diagram,
-                            misconceptions = ov.misconceptions ?: l.misconceptions,
-                            practicalApplication = ov.practicalApplication ?: l.practicalApplication,
-                            furtherLearning = ov.furtherLearning ?: l.furtherLearning,
-                            practiceExercises = ov.practiceExercises ?: l.practiceExercises,
-                            codeTrace = ov.codeTrace ?: l.codeTrace,
-                            simulation = ov.simulation ?: l.simulation,
-                            jurisdiction = ov.jurisdiction ?: l.jurisdiction,
-                            authoritativeRefs = ov.authoritativeRefs ?: l.authoritativeRefs,
-                            legalDisclaimer = ov.legalDisclaimer ?: l.legalDisclaimer,
-                        )
-                    } else l
+    private fun decodeStringList(raw: String): List<String> =
+        runCatching { json.decodeFromString<List<String>>(raw) }.getOrDefault(emptyList())
 
-                    // Ensure every lesson exposes cohesive 14-part learning structure with domain-accurate content
-                    merged.copy(
-                        introduction = merged.introduction.ifBlank { merged.summary },
-                        whyItMatters = merged.whyItMatters.ifBlank {
-                            "Mastering ${merged.title} builds core fluency in ${course.title} and supports practical work in ${merged.realWorldApps.firstOrNull() ?: course.skills.firstOrNull() ?: "real systems"}."
-                        },
-                        prerequisites = merged.prerequisites.ifEmpty { course.prerequisites },
-                        misconceptions = merged.misconceptions.ifEmpty {
-                            listOf("Treating ${merged.keyConcepts.firstOrNull() ?: merged.title} as a black-box slogan rather than checking its underlying assumptions and edge cases.")
-                        },
-                        practicalApplication = merged.practicalApplication.ifBlank {
-                            merged.realWorldApps.joinToString(" · ")
-                        },
-                        furtherLearning = merged.furtherLearning.ifEmpty {
-                            merged.keyConcepts.take(3).map { "Deepen understanding of $it using the AI Tutor in University Professor mode" }
-                        },
-                        practiceExercises = merged.practiceExercises.ifEmpty {
-                            listOf(
-                                PracticeExercise(
-                                    prompt = "In 2–3 sentences, explain how ${merged.keyConcepts.firstOrNull() ?: merged.title} works and name one real scenario where it applies.",
-                                    hint = "Reference ${merged.exampleTitle} from this lesson.",
-                                    sampleSolution = merged.revisionNotes.joinToString(" "),
-                                ),
-                            )
-                        },
-                    )
-                },
-            )
-        }
-        return course.copy(chapters = enrichedChapters)
-    }
-
-    private fun readAsset(path: String): String? = runCatching {
-        appContext.assets.open(path).bufferedReader().use { it.readText() }
-    }.getOrNull()
-
-    fun courses(): List<Course> = coursesList
+    fun courses(): List<Course> = _coursesFlow.value
     fun course(id: String): Course? = coursesById[id]
+    fun courseEntity(id: String): AiCourseEntity? = courseEntitiesById[id]
+    fun lessonEntity(id: String): AiLessonEntity? = lessonEntitiesById[id]
     fun courseTitlesMap(): Map<String, String> = coursesById.mapValues { it.value.title }
     fun lessonTitlesMap(): Map<String, String> = lessonsById.mapValues { it.value.lesson.title }
     fun lessonRef(lessonId: String): LessonRef? = lessonsById[lessonId]
-    fun practiceItems(): List<PracticeItem> = practiceList
-    fun practiceItem(id: String): PracticeItem? = practiceList.firstOrNull { it.id == id }
-    fun flashcards(): List<FlashcardItem> = flashcardsList
-    fun careers(): List<CareerRoadmap> = careersList
-    fun career(id: String): CareerRoadmap? = careersById[id]
+
+    // Intentionally empty: zero preloaded static items in NEXORA 2.0.
+    fun practiceItems(): List<PracticeItem> = emptyList()
+    fun practiceItem(id: String): PracticeItem? = null
+    fun flashcards(): List<FlashcardItem> = emptyList()
+    fun careers(): List<CareerRoadmap> = emptyList()
+    fun career(id: String): CareerRoadmap? = null
     fun totalLessonCount(): Int = lessonsById.size
 
     fun search(query: String, limit: Int = 36): List<SearchHit> {
         val q = query.trim().lowercase()
         if (q.isEmpty()) return emptyList()
         val hits = mutableListOf<SearchHit>()
-
-        for (course in coursesList) {
+        for (course in _coursesFlow.value) {
             var score = 0
             if (course.title.lowercase().contains(q)) score += 10
             if (course.categoryTitle.lowercase().contains(q)) score += 3
@@ -221,7 +174,7 @@ class CurriculumRepository(context: Context) {
                 hits.add(
                     SearchHit(
                         id = "course:${course.id}",
-                        kind = "Course",
+                        kind = "Saved Course",
                         title = course.title,
                         subtitle = "${course.categoryTitle} · ${course.difficulty} · ${course.lessonCount} lessons",
                         courseId = course.id,
@@ -251,26 +204,6 @@ class CurriculumRepository(context: Context) {
                 }
             }
         }
-
-        for (career in careersList) {
-            var cScore = 0
-            if (career.title.lowercase().contains(q)) cScore += 9
-            if (career.tagline.lowercase().contains(q)) cScore += 4
-            if (career.skills.any { it.lowercase().contains(q) }) cScore += 4
-            if (cScore > 0) {
-                hits.add(
-                    SearchHit(
-                        id = "career:${career.id}",
-                        kind = "Career",
-                        title = career.title,
-                        subtitle = "Roadmap · ${career.tagline}",
-                        careerId = career.id,
-                        score = cScore + 1,
-                    ),
-                )
-            }
-        }
-
         return hits.sortedByDescending { it.score }.take(limit)
     }
 
@@ -280,15 +213,14 @@ class CurriculumRepository(context: Context) {
         interests: Set<String>,
         limit: Int = 6,
     ): List<Course> {
-        val candidates = coursesList.filterNot { it.id in enrolledIds }
-        val pool = if (candidates.isNotEmpty()) candidates else coursesList
-        return pool.sortedByDescending { c ->
-            var s = 0
-            if (c.id in careerSubjectIds) s += 10
-            if (interests.any { it.equals(c.categoryId, ignoreCase = true) || it.equals(c.categoryTitle, ignoreCase = true) }) s += 6
-            if (c.difficulty == "Beginner") s += 2
-            if (c.id in listOf("python", "ai-fundamentals", "machine-learning", "llms", "mathematics", "cybersecurity", "law")) s += 3
-            s
-        }.take(limit)
+        val pool = _coursesFlow.value
+        if (pool.isEmpty()) return emptyList()
+        return pool.filterNot { it.id in enrolledIds }.ifEmpty { pool }.take(limit)
     }
+
+    fun roadmapFor(courseId: String): List<String> =
+        courseEntitiesById[courseId]?.let { decodeStringList(it.roadmapJson) }.orEmpty()
+
+    fun isBookmarkedCourse(courseId: String): Boolean =
+        courseEntitiesById[courseId]?.isBookmarked == true
 }

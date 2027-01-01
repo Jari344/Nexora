@@ -10,7 +10,7 @@ data class UserProfileEntity(
     val name: String = "Learner",
     val bio: String = "",
     val level: String = "Beginner",
-    val avatarHex: String = "#8B7CFF",
+    val avatarHex: String = "#FF7900",
     val interestsCsv: String = "",
     val createdAtMs: Long = System.currentTimeMillis(),
 )
@@ -288,4 +288,146 @@ data class CommunityPostEntity(
     val repliesCount: Int = 0,
     val reported: Boolean = false,
     val createdAtMs: Long,
+)
+
+// --- NEXORA 2.0: Auth, AI-Generated Courses, Practice, Questions, Answers, Model Config (DB v5) ---
+
+@Entity(
+    tableName = "user_accounts",
+    indices = [Index(value = ["email"], unique = true)],
+)
+data class UserAccountEntity(
+    @PrimaryKey val id: String,
+    val email: String,
+    val displayName: String,
+    val passwordHash: String,
+    val passwordSalt: String,
+    val level: String = "Beginner",
+    val learningGoal: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+    val lastLoginMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "ai_courses",
+    indices = [Index(value = ["topicNormalized"]), Index(value = ["lastAccessedMs"])],
+)
+data class AiCourseEntity(
+    @PrimaryKey val id: String,
+    val topicNormalized: String,
+    val title: String,
+    val categoryId: String,
+    val categoryTitle: String,
+    val shortDescription: String,
+    val introduction: String,
+    val difficulty: String,
+    val learningGoal: String,
+    val estimatedDuration: String,
+    val estimatedHours: Int,
+    val prerequisitesJson: String,
+    val objectivesJson: String,
+    val skillsJson: String,
+    val roadmapJson: String,
+    val finalProjectJson: String,
+    val finalAssessmentJson: String = "[]",
+    val provider: String = "gemini",
+    val model: String = "",
+    val generatedAtMs: Long,
+    val lastAccessedMs: Long,
+    val isFeatured: Boolean = false,
+    val isBookmarked: Boolean = false,
+    val isSavedOffline: Boolean = true,
+)
+
+@Entity(
+    tableName = "ai_chapters",
+    indices = [Index(value = ["courseId", "orderIndex"])],
+)
+data class AiChapterEntity(
+    @PrimaryKey val id: String,
+    val courseId: String,
+    val orderIndex: Int,
+    val title: String,
+    val summary: String,
+    val chapterTestJson: String = "[]",
+    val generatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "ai_lessons",
+    indices = [Index(value = ["courseId", "orderIndex"]), Index(value = ["chapterId", "orderIndex"])],
+)
+data class AiLessonEntity(
+    @PrimaryKey val id: String,
+    val courseId: String,
+    val chapterId: String,
+    val orderIndex: Int,
+    val title: String,
+    val durationMin: Int,
+    val summary: String,
+    val objectivesJson: String = "[]",
+    val keyConceptsJson: String = "[]",
+    val contentJson: String = "",
+    val quickTip: String = "",
+    val tryItCode: String = "",
+    val hasFullContent: Boolean = false,
+    val provider: String = "gemini",
+    val model: String = "",
+    val generatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "ai_practice_items",
+    indices = [Index(value = ["lessonId", "orderIndex"]), Index(value = ["courseId"])],
+)
+data class AiPracticeItemEntity(
+    @PrimaryKey val id: String,
+    val courseId: String,
+    val lessonId: String,
+    val orderIndex: Int,
+    val payloadJson: String,
+    val generatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "ai_questions",
+    indices = [Index(value = ["lessonId", "orderIndex"]), Index(value = ["courseId"])],
+)
+data class AiQuestionEntity(
+    @PrimaryKey val id: String,
+    val courseId: String,
+    val lessonId: String,
+    val orderIndex: Int,
+    val payloadJson: String,
+    val generatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "user_answers",
+    indices = [Index(value = ["lessonId"]), Index(value = ["courseId"]), Index(value = ["answeredAtMs"])],
+)
+data class UserAnswerEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val courseId: String,
+    val lessonId: String,
+    val itemId: String,
+    val itemKind: String, // "PRACTICE", "QUESTION", "ASSESSMENT"
+    val userAnswer: String,
+    val isCorrect: Boolean,
+    val scorePercent: Int,
+    val feedback: String,
+    val answeredAtMs: Long,
+)
+
+@Entity(tableName = "ai_model_configs")
+data class AiModelConfigEntity(
+    @PrimaryKey val id: Int = 1,
+    val mode: String = "auto",
+    val fastModel: String = "",
+    val strongModel: String = "",
+    val availableModelsJson: String = "[]",
+    val verifiedModelsJson: String = "[]",
+    val lastVerifiedMs: Long = 0L,
+    val lastStatus: String = "UNCONFIGURED",
+    val lastError: String = "",
 )

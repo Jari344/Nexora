@@ -12,52 +12,34 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Encrypts sensitive user-provided API credentials at rest using Android Keystore (AES-256-GCM).
- * Stored exclusively in noBackupFilesDir so credentials are never synced to cloud backup,
- * never written to DataStore/Room/SharedPreferences, and never logged.
+ * Pure JVM vault abstraction over encrypted bytes so save/load/replace/clear semantics
+ * can be rigorously unit-tested without Android hardware Keystore.
  */
-class SecureCredentialStore(context: Context) {
-    private val appContext = context.applicationContext
-    private val storageFile = File(appContext.noBackupFilesDir, CREDENTIAL_FILE_NAME)
-
+class CredentialVault(
+    private val encrypt: (ByteArray) -> ByteArray,
+    private val decrypt: (ByteArray) -> ByteArray,
+    private val writeBytes: (ByteArray) -> Unit,
+    private val readBytes: () -> ByteArray?,
+    private val wipeAndDelete: () -> Unit,
+) {
     @Synchronized
     fun saveGeminiApiKey(rawKey: String): Result<Unit> = runCatching {
         val cleaned = rawKey.trim()
         val validationError = CredentialFormat.validateGeminiKey(cleaned)
         require(validationError == null) { validationError ?: "Invalid API key." }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
-        val iv = cipher.iv
-        val encrypted = cipher.doFinal(cleaned.toByteArray(Charsets.UTF_8))
-        val payload = ByteBuffer.allocate(4 + iv.size + encrypted.size)
-            .putInt(iv.size)
-            .put(iv)
-            .put(encrypted)
-            .array()
-        val tmp = File(appContext.noBackupFilesDir, "$CREDENTIAL_FILE_NAME.tmp")
-        tmp.writeBytes(payload)
-        if (!tmp.renameTo(storageFile)) {
-            storageFile.writeBytes(payload)
-            tmp.delete()
-        }
+        val payload = encrypt(cleaned.toByteArray(Charsets.UTF_8))
+        writeBytes(payload)
     }
 
     @Synchronized
+    fun replaceGeminiApiKey(newRawKey: String): Result<Unit> = saveGeminiApiKey(newRawKey)
+
+    @Synchronized
     fun loadGeminiApiKey(): String? {
-        if (!storageFile.exists()) return null
+        val payload = readBytes() ?: return null
+        if (payload.isEmpty()) return null
         return runCatching {
-            val bytes = storageFile.readBytes()
-            if (bytes.size < 16) return null
-            val buffer = ByteBuffer.wrap(bytes)
-            val ivSize = buffer.int
-            if (ivSize < 12 || ivSize > 32 || bytes.size <= 4 + ivSize) return null
-            val iv = ByteArray(ivSize)
-            buffer.get(iv)
-            val ciphertext = ByteArray(buffer.remaining())
-            buffer.get(ciphertext)
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
-            String(cipher.doFinal(ciphertext), Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
+            String(decrypt(payload), Charsets.UTF_8).trim().takeIf { it.isNotEmpty() }
         }.getOrNull()
     }
 
@@ -69,14 +51,96 @@ class SecureCredentialStore(context: Context) {
 
     @Synchronized
     fun clearGeminiApiKey() {
-        runCatching {
-            if (storageFile.exists()) {
-                // Overwrite bytes before removing from flash storage.
-                storageFile.writeBytes(ByteArray(storageFile.length().toInt().coerceAtLeast(32)))
-                storageFile.delete()
-            }
-        }
+        runCatching { wipeAndDelete() }
     }
+}
+
+/**
+ * Encrypts sensitive user-provided API credentials at rest using Android Keystore (AES-256-GCM).
+ * Stored exclusively in noBackupFilesDir so credentials are never synced to cloud backup,
+ * never written to DataStore/Room/SharedPreferences, and never logged.
+ *
+ * Security note: A key stored inside an APK/device can potentially be extracted on a compromised
+ * device even when encrypted locally. Prefer NEXORA's private backend proxy for production builds.
+ */
+class SecureCredentialStore(context: Context) {
+    private val appContext = context.applicationContext
+    private val storageFile = File(appContext.noBackupFilesDir, CREDENTIAL_FILE_NAME)
+    private val proxyTokenFile = File(appContext.noBackupFilesDir, PROXY_TOKEN_FILE_NAME)
+
+    private fun buildVault(file: File): CredentialVault = CredentialVault(
+        encrypt = { plain ->
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+            val iv = cipher.iv
+            val encrypted = cipher.doFinal(plain)
+            ByteBuffer.allocate(4 + iv.size + encrypted.size)
+                .putInt(iv.size)
+                .put(iv)
+                .put(encrypted)
+                .array()
+        },
+        decrypt = { payload ->
+            require(payload.size >= 16) { "Corrupted credential payload." }
+            val buffer = ByteBuffer.wrap(payload)
+            val ivSize = buffer.int
+            require(ivSize in 12..32 && payload.size > 4 + ivSize) { "Invalid IV size." }
+            val iv = ByteArray(ivSize)
+            buffer.get(iv)
+            val ciphertext = ByteArray(buffer.remaining())
+            buffer.get(ciphertext)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateSecretKey(), GCMParameterSpec(128, iv))
+            cipher.doFinal(ciphertext)
+        },
+        writeBytes = { payload ->
+            val tmp = File(appContext.noBackupFilesDir, "${file.name}.tmp")
+            tmp.writeBytes(payload)
+            if (!tmp.renameTo(file)) {
+                file.writeBytes(payload)
+                tmp.delete()
+            }
+        },
+        readBytes = { if (file.exists()) file.readBytes() else null },
+        wipeAndDelete = {
+            if (file.exists()) {
+                file.writeBytes(ByteArray(file.length().toInt().coerceAtLeast(32)))
+                file.delete()
+            }
+        },
+    )
+
+    private val vault = buildVault(storageFile)
+    private val proxyVault = buildVault(proxyTokenFile)
+
+    fun saveGeminiApiKey(rawKey: String): Result<Unit> = vault.saveGeminiApiKey(rawKey)
+    fun replaceGeminiApiKey(newRawKey: String): Result<Unit> = vault.replaceGeminiApiKey(newRawKey)
+    fun loadGeminiApiKey(): String? = vault.loadGeminiApiKey()
+    fun hasGeminiApiKey(): Boolean = vault.hasGeminiApiKey()
+    fun getMaskedGeminiKeyPreview(): String? = vault.getMaskedGeminiKeyPreview()
+    fun clearGeminiApiKey() = vault.clearGeminiApiKey()
+
+    private fun writeRawSecret(file: File, value: String): Result<Unit> = runCatching {
+        val cleaned = value.trim()
+        require(cleaned.length >= 8 && !cleaned.contains(" ") && !cleaned.contains("\n")) {
+            "App token must be at least 8 characters with no spaces."
+        }
+        val cipher = Cipher.getInstance(TRANSFORMATION)
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateSecretKey())
+        val iv = cipher.iv
+        val encrypted = cipher.doFinal(cleaned.toByteArray(Charsets.UTF_8))
+        val payload = ByteBuffer.allocate(4 + iv.size + encrypted.size)
+            .putInt(iv.size).put(iv).put(encrypted).array()
+        val tmp = File(appContext.noBackupFilesDir, "${file.name}.tmp")
+        tmp.writeBytes(payload)
+        if (!tmp.renameTo(file)) { file.writeBytes(payload); tmp.delete() }
+    }
+
+    fun saveBackendAppToken(rawToken: String): Result<Unit> = writeRawSecret(proxyTokenFile, rawToken)
+    fun loadBackendAppToken(): String? = proxyVault.loadGeminiApiKey()
+    fun hasBackendAppToken(): Boolean = !loadBackendAppToken().isNullOrBlank()
+    fun getMaskedBackendAppTokenPreview(): String? = loadBackendAppToken()?.let { CredentialFormat.maskKey(it) }
+    fun clearBackendAppToken() = proxyVault.clearGeminiApiKey()
 
     private fun getOrCreateSecretKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -102,6 +166,7 @@ class SecureCredentialStore(context: Context) {
         private const val KEY_ALIAS = "nexora_gemini_credential_aes256"
         private const val TRANSFORMATION = "AES/GCM/NoPadding"
         private const val CREDENTIAL_FILE_NAME = "nx_cred_gemini.bin"
+        private const val PROXY_TOKEN_FILE_NAME = "nx_cred_proxy.bin"
     }
 }
 
@@ -113,6 +178,8 @@ object CredentialFormat {
         val trimmed = rawKey.trim()
         return when {
             trimmed.isEmpty() -> "Enter a Google Gemini API key."
+            trimmed == "YOUR_NEW_GOOGLE_GEMINI_API_KEY" ->
+                "Replace the placeholder with your real Google AI Studio API key."
             trimmed.contains(" ") || trimmed.contains("\n") || trimmed.contains("\t") ->
                 "API keys cannot contain spaces or line breaks."
             trimmed.length < 20 ->
@@ -127,9 +194,7 @@ object CredentialFormat {
         val trimmed = rawKey.trim()
         if (trimmed.isEmpty()) return ""
         if (trimmed.length <= 10) return "••••" + trimmed.takeLast(2)
-        val prefix = trimmed.take(4)
-        val suffix = trimmed.takeLast(4)
-        return "$prefix••••••$suffix"
+        return "${trimmed.take(4)}••••••${trimmed.takeLast(4)}"
     }
 
     fun redactSecrets(text: String, secret: String?): String {
@@ -137,7 +202,6 @@ object CredentialFormat {
         if (!secret.isNullOrBlank() && secret.length >= 6) {
             sanitized = sanitized.replace(secret, "[REDACTED]")
         }
-        // Defensively redact common Google API key shapes if echoed by proxies.
         sanitized = sanitized.replace(Regex("AIza[0-9A-Za-z_\\-]{16,}"), "[REDACTED_KEY]")
         sanitized = sanitized.replace(Regex("AQ\\.[0-9A-Za-z_\\-]{16,}"), "[REDACTED_KEY]")
         return sanitized

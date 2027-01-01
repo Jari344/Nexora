@@ -218,3 +218,55 @@ Include ALL 4 types: MCQ (single choice), MULTI_SELECT (2-3 correct indices), TR
 Return STRICT JSON ARRAY ONLY:
 [{"id":"q1","type":"MCQ|MULTI_SELECT|TRUE_FALSE|SHORT_ANSWER","prompt":"...","options":["..."],"correctIndices":[0],"acceptedAnswers":[],"keywords":[],"hint":"...","explanation":"clear constructive explanation"}]`;
 }
+
+export function buildCourseDiscoveryPrompt({ query, level = "Beginner", goal = "" }) {
+  return `The student searched for "${query}" (level: ${level}${goal ? `, goal: ${goal}` : ""}).
+Generate 5 tailored, distinct course suggestions dynamically (do NOT rely on any preset catalog).
+Return STRICT JSON ARRAY ONLY:
+[{"topic":"...","title":"...","category":"Technology|AI|Science|Mathematics|Business|Language|Design|Other","difficulty":"Beginner|Intermediate|Advanced","estimatedHours":6,"shortDescription":"...","keyTopics":["...","...","..."],"whyLearn":"..."}]`;
+}
+
+export function buildCourseBlueprintPrompt({ topic, level = "Beginner", goal = "Build strong practical mastery" }) {
+  return `Design a complete, rigorous, structured course on "${topic}" for a ${level} learner.
+Learning goal: ${goal}.
+Return STRICT JSON OBJECT ONLY (no markdown fences):
+{
+  "title": "...",
+  "category": "Technology|AI|Science|Mathematics|Business|Language|Design|Other",
+  "shortDescription": "1-2 sentences",
+  "introduction": "2-3 concise sentences",
+  "difficulty": "${level}",
+  "estimatedHours": 8,
+  "estimatedDuration": "8 hours · 4 chapters",
+  "prerequisites": ["..."],
+  "objectives": ["..."],
+  "skills": ["..."],
+  "roadmap": ["Phase 1: ...", "Phase 2: ...", "Phase 3: ..."],
+  "finalProject": {"title": "...", "description": "...", "deliverables": ["..."]},
+  "chapters": [
+    {
+      "title": "Chapter 1: ...",
+      "summary": "...",
+      "lessons": [
+        {"title": "...", "durationMin": 15, "summary": "...", "objectives": ["..."], "keyConcepts": ["..."]}
+      ]
+    }
+  ]
+}
+Include 3-4 chapters with 3-4 lessons per chapter. Every field must be concrete and accurate for "${topic}".`;
+}
+
+export function buildFullLessonPrompt({ courseTitle, chapterTitle, lessonTitle, lessonSummary, difficulty = "Beginner", goal = "" }) {
+  return `Generate a complete, clear, interactive lesson for "${lessonTitle}" inside "${courseTitle}" (${chapterTitle}).
+Learner level: ${difficulty}. Goal: ${goal || "Understand deeply and apply practically"}.
+Return STRICT JSON OBJECT ONLY:
+{
+  "sections": [{"id":"overview","title":"...","body":"Clear Markdown explanation","kind":"OVERVIEW|CONCEPT|EXAMPLE|TAKEAWAYS","bullets":["..."],"codeSnippet":"","walkthroughSteps":["..."]}],
+  "quickTip": "One crisp memorable tip",
+  "tryItCode": "Optional runnable Python snippet if coding-related, else empty string",
+  "summary": "Concise 2-sentence takeaway",
+  "practice": [{"difficulty":"Easy|Medium|Hard","type":"MCQ|FILL_BLANK|SHORT_ANSWER","prompt":"...","options":["A","B","C","D"],"correctIndex":0,"acceptedAnswers":[],"keywords":[],"hint":"...","explanation":"...","solutionSteps":["..."]}],
+  "questions": [{"type":"MCQ|MULTI_SELECT|TRUE_FALSE|SHORT_ANSWER","prompt":"...","options":["..."],"correctIndices":[0],"acceptedAnswers":[],"keywords":[],"hint":"...","explanation":"..."}]
+}
+Include 4-5 sections, 3 progressive practice exercises (Easy, Medium, Hard), and 6 questions spanning MCQ, MULTI_SELECT, TRUE_FALSE, and SHORT_ANSWER.`;
+}

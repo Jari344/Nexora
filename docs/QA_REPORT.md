@@ -1,24 +1,22 @@
-# NEXORA 3.0 — QA & Verification Report
+# NEXORA 2.0 — QA & Verification Report
 
 ## Build Summary
-- **Build command**: `gradle testDebugUnitTest assembleDebug --no-daemon -Dkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false -Pandroid.aapt2FromMavenOverride=/data/data/com.termux/files/usr/bin/aapt2`
+- **Command**: `gradle testDebugUnitTest assembleDebug --no-daemon -Pkotlin.compiler.execution.strategy=in-process -Pkotlin.incremental=false -Pandroid.aapt2FromMavenOverride=/data/data/com.termux/files/usr/bin/aapt2`
 - **Result**: `BUILD SUCCESSFUL` (zero errors)
 - **Output APK**: `release/NEXORA.apk` (`12 MB`, debug-signed installable APK)
-- **Application ID**: `com.nexora.learning` | **App Name**: `NEXORA` | **minSdk 26** | **targetSdk 35**
+- **Application ID**: `com.nexora.learning` | **versionCode**: `2` | **versionName**: `2.0.0` | **minSdk**: `26` | **targetSdk**: `35`
 
 ## Automated Verification Passed
 | Check | Result |
 |---|---|
-| Android JVM unit tests (`testDebugUnitTest`) | **18 / 18 passed** (`LearningMemoryAndVoiceTest`: 2, `OfflineTutorEngineTest`: 2, `PracticeGraderTest`: 4, `ProgressAnalyticsTest`: 4 incl. XP/Level, `SafeCodeEvaluatorTest`: 4, `Sm2SchedulerTest`: 2) |
-| Backend tests (`node --test backend/test/backend.test.mjs`) | **6 / 6 passed** (`AI_API_KEY` auto-detection, 9 workspace modes + document grounding tags, follow-up extraction, Python runner + honest unsupported-runtime flag, HTTP v3 health/models/sync/documents/community/usage routes, unconfigured 503 honesty) |
-| Room schema migrations | `1.json` (25K) → `2.json` (29K) → `3.json` (37K) generated cleanly; non-destructive `MIGRATION_1_2` and `MIGRATION_2_3` |
-| `aapt2 dump badging release/NEXORA.apk` | Verified `com.nexora.learning`, `NEXORA`, `minSdkVersion 26`, `targetSdkVersion 35`, `RECORD_AUDIO` + minimal permissions |
+| Android JVM unit tests (`testDebugUnitTest`) | **34 / 34 passed** (0 failed, 0 skipped) — `SecureCredentialAndGeminiTest`: 8, `LessonJourneyEngineTest`: 6, `Nexora2CoreTest`: 2, `PracticeGraderTest`: 4, `ProgressAnalyticsTest`: 4, `SafeCodeEvaluatorTest`: 4, `LearningMemoryAndVoiceTest`: 2, `Sm2SchedulerTest`: 2 |
+| Backend Node.js tests (`node --test backend/test/backend.test.mjs`) | **8 / 8 passed** (0 failed) — including thought-part filtering, dynamic model discovery ranking, `X-Nexora-Token` authentication, and AI course discovery/generation routes |
+| Room schema migrations | `1.json` (25K) → `2.json` (29K) → `3.json` (37K) → `4.json` (43K) → `5.json` (67K); non-destructive `MIGRATION_4_5` adding `user_accounts`, `ai_courses`, `ai_chapters`, `ai_lessons`, `ai_practice_items`, `ai_questions`, `user_answers`, `ai_model_configs` |
+| Static curriculum removal check | **CLEAN** — zero static curriculum JSON files inside `app/src/main/assets/` or `release/NEXORA.apk` |
+| `aapt2 dump badging release/NEXORA.apk` | Verified `com.nexora.learning`, `versionCode='2'`, `versionName='2.0.0'`, `minSdkVersion='26'`, `targetSdkVersion='35'`, `INTERNET`, `ACCESS_NETWORK_STATE`, `RECORD_AUDIO`, `POST_NOTIFICATIONS`, `RECEIVE_BOOT_COMPLETED` |
 | `apksigner verify --verbose release/NEXORA.apk` | **Verifies** (APK Signature Scheme v2: `true`) |
-| Strict secret scan | **Clean** — zero API keys or credentials anywhere in `app/`, `backend/`, `docs/`, `tests/`, `README.md`, or `.env.example` |
+| Strict secret scan | **CLEAN** — zero leaked API keys in `app/src/`, `backend/src/`, `backend/.env.example`, `docs/`, or `README.md` |
 
-## Honest External Infrastructure Notes
-- **Live AI & Document OCR**: Requires exporting `AI_API_KEY` in a private server/shell environment and connecting the backend URL in Settings. Plain text/Markdown/CSV extract on-device; scanned PDFs and image OCR require a server-side parser/vision model.
-- **Coding Studio Runtimes**: Python executes safely via bounded offline evaluator or isolated backend subprocess (`-I`). JavaScript, HTML, CSS, Java, and C++ honestly display unsupported-runtime messages until isolated container sandboxes (e.g., gVisor/Firecracker) are attached.
-- **Community Rooms**: Local moderated preview in Room until connected to a live moderated backend.
-- **Anonymous Sync**: Uses random `installationId` (`nx_...`); email/account recovery is intentionally deferred to an optional future auth layer.
-- **On-Device QA Needed**: Verify physical phone/tablet layout (expandable sidebar >=600dp, Bento scrolling, keyboard resizing, reduced motion, real mic/TTS playback, and live SSE streaming against a running backend).
+## Honest Live-API & On-Device Testing Notes
+- **Live Gemini API Key Required**: No live Google Gemini API key exists in this workspace (by design — never hardcoded). Therefore, real live HTTP calls against `generativelanguage.googleapis.com` could **not** be executed here; model discovery parsing, `thought: true` stripping, ranking, error classification (`401/403/404/429/503`), and JSON validation were rigorously verified through unit and mock HTTP server tests.
+- **Physical Device Verification Needed**: After installing [release/NEXORA.apk](file:///data/data/com.termux/files/home/storage/shared/Nexora/release/NEXORA.apk), enter your own API key (or deploy `backend/` with `AI_API_KEY`) in **Profile → AI Configuration**, tap **Save & Discover**, and run through: (1) dynamic course discovery, (2) full course creation & chapter/lesson generation, (3) strict `LEARN → PRACTICE → QUESTIONS → DOUBTS → COMPLETED` stages incl. image doubt upload, (4) airplane-mode offline access to saved content, and (5) phone + tablet layouts.

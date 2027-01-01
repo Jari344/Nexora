@@ -184,7 +184,11 @@ fun TutorScreen(
         }
     }
 
-    val liveConfigured = prefs.aiBackendUrl.isNotBlank()
+    var liveMode by remember { mutableStateOf(com.nexora.learning.data.repository.AiConnectionMode.UNCONFIGURED) }
+    LaunchedEffect(prefs.aiBackendUrl, prefs.geminiConnectionMode, prefs.geminiModel) {
+        liveMode = container.tutor.resolveLiveAiMode()
+    }
+    val liveConfigured = liveMode != com.nexora.learning.data.repository.AiConnectionMode.UNCONFIGURED
     val quickActions = listOf(
         Triple("eli5", "ELI5", "Explain this like I'm 5 years old."),
         Triple("example", "Worked Examples", "Give two clear worked examples explaining why each step works."),
@@ -240,9 +244,14 @@ fun TutorScreen(
             ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     NexoraTag(
-                        text = if (liveConfigured) "Streaming AI Ready" else "Backend Needed · Local Coach",
+                        text = when (liveMode) {
+                            com.nexora.learning.data.repository.AiConnectionMode.DIRECT_BYOK -> "Gemini AI Ready"
+                            com.nexora.learning.data.repository.AiConnectionMode.SERVER_GATEWAY -> "Server AI Ready"
+                            com.nexora.learning.data.repository.AiConnectionMode.UNCONFIGURED -> "Setup Gemini · Local Coach"
+                        },
                         color = if (liveConfigured) colors.success else colors.warning,
                         containerColor = if (liveConfigured) colors.successMuted else colors.warningMuted,
+                        modifier = Modifier.clickable { onOpenSettings() },
                     )
                     if (prefs.learningMemoryEnabled) {
                         NexoraTag("Memory On", color = colors.cyan, containerColor = colors.cyanMuted)
@@ -373,7 +382,11 @@ fun TutorScreen(
                     color = colors.textPrimary,
                 )
                 Text(
-                    text = if (liveConfigured) "Streaming AI Workspace" else "Local Coach · Configure AI_API_KEY backend",
+                    text = when (liveMode) {
+                        com.nexora.learning.data.repository.AiConnectionMode.DIRECT_BYOK -> "Google Gemini · ${prefs.geminiModel}"
+                        com.nexora.learning.data.repository.AiConnectionMode.SERVER_GATEWAY -> "Streaming Server Gateway"
+                        com.nexora.learning.data.repository.AiConnectionMode.UNCONFIGURED -> "Local Coach · Configure Gemini in Settings"
+                    },
                     style = MaterialTheme.typography.labelSmall,
                     color = colors.textTertiary,
                 )

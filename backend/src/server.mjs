@@ -11,6 +11,10 @@ import {
   evaluateOpenAnswer,
   generateSequentialExplain,
   generateSequentialQuestions,
+  discoverGeminiModels,
+  discoverCourses,
+  generateCourseBlueprint,
+  generateFullLessonContent,
   testProviderConnection,
   synthesizeSpeech,
 } from "./providers.mjs";
@@ -67,7 +71,7 @@ function sendJson(res, status, data, corsOrigin) {
     "Cache-Control": "no-store",
     "Access-Control-Allow-Origin": corsOrigin,
     "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type,X-Installation-Id",
+    "Access-Control-Allow-Headers": "Content-Type,X-Installation-Id,X-Nexora-Token",
   });
   res.end(payload);
 }
@@ -93,6 +97,10 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
   const evalImpl = deps.evaluateOpenAnswer || evaluateOpenAnswer;
   const explainImpl = deps.generateSequentialExplain || generateSequentialExplain;
   const questionsImpl = deps.generateSequentialQuestions || generateSequentialQuestions;
+  const discoverModelsImpl = deps.discoverGeminiModels || discoverGeminiModels;
+  const discoverCoursesImpl = deps.discoverCourses || discoverCourses;
+  const courseBlueprintImpl = deps.generateCourseBlueprint || generateCourseBlueprint;
+  const fullLessonImpl = deps.generateFullLessonContent || generateFullLessonContent;
   const testImpl = deps.testProviderConnection || testProviderConnection;
   const codeImpl = deps.runCodeTests || runCodeTests;
 
@@ -110,10 +118,11 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
       const activeProvider = resolveProvider(config);
       sendJson(res, 200, {
         status: "ok",
-        version: "3.0.0",
+        version: "2.0.0",
         provider: activeProvider,
         liveAiEnabled: activeProvider !== "unconfigured",
         streamingEnabled: activeProvider !== "unconfigured",
+        authRequired: Boolean(config.appToken),
         voiceEnabled: isProviderVoiceAvailable(config),
         codeRunnerEnabled: config.enableCodeRunner,
         supportedRuntimes: ["python"],
@@ -122,6 +131,18 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
         modes: TEACHING_MODES,
       }, config.corsOrigin);
       return;
+    }
+
+    // Authenticate protected API requests when NEXORA_APP_TOKEN is configured.
+    if (config.appToken && url.pathname.startsWith("/api/")) {
+      const provided = String(req.headers["x-nexora-token"] || "");
+      const expectedBuf = Buffer.from(config.appToken);
+      const providedBuf = Buffer.from(provided);
+      const valid = expectedBuf.length === providedBuf.length && crypto.timingSafeEqual(expectedBuf, providedBuf);
+      if (!valid) {
+        sendJson(res, 401, { error: "Missing or invalid X-Nexora-Token header.", code: "UNAUTHORIZED" }, config.corsOrigin);
+        return;
+      }
     }
 
     if (req.method === "GET" && url.pathname === "/api/models") {
@@ -302,6 +323,45 @@ export function createNexoraServer(config = loadConfig(), deps = {}) {
         return;
       }
 
+      if ((req.method === "GET" || req.method === "POST") && url.pathname === "/api/gemini/discover") {
+        const force = req.method === "POST" || url.searchParams.get("refresh") === "true";
+        const result = await discoverModelsImpl(config, undefined, force);
+        sendJson(res, 200, result, config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/courses/discover") {
+        const body = await readJson(req, config.maxBodyBytes);
+        const query = String(body.query || "").trim();
+        if (!query || query.length > 200) {
+          sendJson(res, 400, { error: "query must be 1–200 characters." }, config.corsOrigin);
+          return;
+        }
+        sendJson(res, 200, await discoverCoursesImpl(config, { ...body, query }), config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/courses/generate") {
+        const body = await readJson(req, config.maxBodyBytes);
+        const topic = String(body.topic || "").trim();
+        if (!topic || topic.length > 200) {
+          sendJson(res, 400, { error: "topic must be 1–200 characters." }, config.corsOrigin);
+          return;
+        }
+        sendJson(res, 200, await courseBlueprintImpl(config, { ...body, topic }), config.corsOrigin);
+        return;
+      }
+
+      if (req.method === "POST" && url.pathname === "/api/courses/lesson/generate") {
+        const body = await readJson(req, config.maxBodyBytes);
+        if (!String(body.lessonTitle || "").trim()) {
+          sendJson(res, 400, { error: "lessonTitle is required." }, config.corsOrigin);
+          return;
+        }
+        sendJson(res, 200, await fullLessonImpl(config, body), config.corsOrigin);
+        return;
+      }
+
       if (req.method === "POST" && url.pathname === "/api/lesson/explain") {
         const body = await readJson(req, config.maxBodyBytes);
         if (!String(body.lessonTitle || "").trim()) {
@@ -382,6 +442,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const config = loadConfig();
   const server = createNexoraServer(config);
   server.listen(config.port, config.host, () => {
-    console.log(`NEXORA 3.0 backend listening on http://${config.host}:${config.port} (provider=${resolveProvider(config)})`);
+    console.log(`NEXORA 2.0 backend listening on http://${config.host}:${config.port} (provider=${resolveProvider(config)})`);
   });
 }

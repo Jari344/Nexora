@@ -402,8 +402,8 @@ fun SettingsScreen(
 
             item(key = "about") {
                 NexoraCard {
-                    Text("NEXORA v1.0.0", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
-                    Text("Application ID: com.nexora.learning", style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
+                    Text("NEXORA v2.0.0", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
+                    Text("Application ID: com.nexora.learning · AI-Powered Edition", style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
                 }
             }
             item { Spacer(Modifier.height(16.dp)) }

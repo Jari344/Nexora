@@ -8,13 +8,11 @@ import com.nexora.learning.core.datastore.PreferencesManager
 import com.nexora.learning.core.engine.GeneratedLearnPayload
 import com.nexora.learning.core.engine.GeneratedPracticePayload
 import com.nexora.learning.core.engine.GeneratedQuizPayload
-import com.nexora.learning.core.engine.LearnSection
 import com.nexora.learning.core.engine.LearningDifficulty
-import com.nexora.learning.core.engine.LessonContentBuilder
 import com.nexora.learning.core.engine.LessonPracticeItem
 import com.nexora.learning.core.engine.LessonQuizGrader
 import com.nexora.learning.core.engine.LessonQuizItem
-import com.nexora.learning.core.engine.OfflineTutorEngine
+import com.nexora.learning.core.engine.LessonStage
 import com.nexora.learning.core.engine.QuizEvalResult
 import com.nexora.learning.core.network.ApiClientFactory
 import com.nexora.learning.core.network.EvaluateAnswerRequest
@@ -22,19 +20,14 @@ import com.nexora.learning.core.network.GeminiApiClient
 import com.nexora.learning.core.network.GeminiApiException
 import com.nexora.learning.core.network.GeminiErrorKind
 import com.nexora.learning.core.network.GeminiTurn
-import com.nexora.learning.core.network.LessonExplainRequest
-import com.nexora.learning.core.network.LessonQuestionsRequest
-import com.nexora.learning.core.network.PracticeGenerateRequest
+import com.nexora.learning.core.network.NetworkMonitor
 import com.nexora.learning.core.network.TutorChatRequest
 import com.nexora.learning.core.network.TutorHistoryTurn
 import com.nexora.learning.core.security.SecureCredentialStore
 import com.nexora.learning.data.model.Course
 import com.nexora.learning.data.model.Lesson
 import com.nexora.learning.data.model.PracticeItem
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -44,14 +37,16 @@ import java.net.SocketTimeoutException
 
 enum class AiConnectionMode(val label: String) {
     DIRECT_BYOK("Direct Gemini API"),
-    SERVER_GATEWAY("Server Gateway"),
-    UNCONFIGURED("Offline Curriculum"),
+    SERVER_GATEWAY("Private Backend Proxy"),
+    UNCONFIGURED("Not Configured"),
 }
 
 data class AiContentResult<T>(
     val payload: T,
     val notice: String? = null,
     val fromCache: Boolean = false,
+    val isUnavailable: Boolean = false,
+    val errorKind: GeminiErrorKind? = null,
 )
 
 data class DoubtTurnOutcome(
@@ -64,6 +59,7 @@ data class AiConnectionTestResult(
     val ok: Boolean,
     val mode: AiConnectionMode,
     val model: String = "",
+    val strongModel: String = "",
     val message: String,
 )
 
@@ -77,16 +73,19 @@ private data class AiEvalDto(
 )
 
 /**
- * Unified AI orchestrator for NEXORA's five-stage sequential learning journey.
- * - Supports BOTH secure Server Gateway mode AND encrypted on-device Direct Gemini BYOK mode.
- * - Strictly caches generated payloads in Room (`lesson_ai_cache`) so revisiting or offline works instantly.
- * - Deduplicates in-flight requests per cache key to prevent duplicate API calls.
- * - Enforces structured tutor pedagogy across every prompt.
+ * NEXORA 2.0 Lesson AI Orchestrator.
+ * Non-negotiable honesty guarantees:
+ * - Zero fake AI responses or hardcoded demo lesson fallbacks.
+ * - Previously generated content saved in Room remains available offline ("Saved offline").
+ * - Ungenerated content requires internet + verified Gemini model (or backend proxy).
+ * - Uses verified fast model for lessons/practice/quizzes and strong model for complex doubts.
  */
 class LessonAiService(
     private val db: NexoraDatabase,
     private val prefs: PreferencesManager,
     private val credentials: SecureCredentialStore,
+    private val aiCourses: AiCourseService,
+    private val networkMonitor: NetworkMonitor,
 ) {
     private val cacheDao = db.lessonAiCacheDao()
     private val tutorDao = db.tutorDao()
@@ -96,102 +95,33 @@ class LessonAiService(
         explicitNulls = false
     }
 
-    private val inFlightMutex = Mutex()
-    private val inFlight = mutableMapOf<String, CompletableDeferred<String>>()
-
-    suspend fun resolveActiveMode(): AiConnectionMode {
-        val p = prefs.preferences.first()
-        val hasKey = credentials.hasGeminiApiKey()
-        val hasGateway = ApiClientFactory.normalizeAndValidateUrl(p.aiBackendUrl) != null
-        return when (p.geminiConnectionMode) {
-            "direct" -> if (hasKey) AiConnectionMode.DIRECT_BYOK else AiConnectionMode.UNCONFIGURED
-            "gateway" -> if (hasGateway) AiConnectionMode.SERVER_GATEWAY else AiConnectionMode.UNCONFIGURED
-            else -> when {
-                hasGateway && p.aiBackendUrl.isNotBlank() -> AiConnectionMode.SERVER_GATEWAY
-                hasKey -> AiConnectionMode.DIRECT_BYOK
-                else -> AiConnectionMode.UNCONFIGURED
-            }
-        }
-    }
+    suspend fun resolveActiveMode(): AiConnectionMode = aiCourses.resolveActiveMode()
 
     suspend fun testDirectGemini(apiKeyOverride: String? = null, modelOverride: String? = null): AiConnectionTestResult {
-        val p = prefs.preferences.first()
-        val key = apiKeyOverride?.trim()?.takeIf { it.isNotEmpty() } ?: credentials.loadGeminiApiKey().orEmpty()
-        val model = GeminiApiClient.normalizeModel(modelOverride ?: p.geminiModel)
-        if (key.isEmpty()) {
-            return AiConnectionTestResult(false, AiConnectionMode.UNCONFIGURED, model, "No Gemini API key saved.")
-        }
-        return GeminiApiClient.testConnection(key, model).fold(
-            onSuccess = { usedModel ->
-                AiConnectionTestResult(
-                    ok = true,
-                    mode = AiConnectionMode.DIRECT_BYOK,
-                    model = usedModel,
-                    message = "Connected to Google Gemini ($usedModel).",
-                )
-            },
-            onFailure = { err ->
-                AiConnectionTestResult(
-                    ok = false,
-                    mode = AiConnectionMode.DIRECT_BYOK,
-                    model = model,
-                    message = err.message ?: "Unable to connect to Google Gemini.",
-                )
-            },
+        val disc = aiCourses.discoverAndVerifyDirect(apiKeyOverride, modelOverride)
+        return AiConnectionTestResult(
+            ok = disc.ok,
+            mode = if (disc.errorKind == GeminiErrorKind.UNCONFIGURED) AiConnectionMode.UNCONFIGURED else AiConnectionMode.DIRECT_BYOK,
+            model = disc.fastModel,
+            strongModel = disc.strongModel,
+            message = disc.message,
         )
     }
 
     suspend fun testServerGateway(urlOverride: String? = null): AiConnectionTestResult {
-        val p = prefs.preferences.first()
-        val raw = (urlOverride ?: p.aiBackendUrl).trim()
-        if (raw.isEmpty()) {
-            return AiConnectionTestResult(false, AiConnectionMode.UNCONFIGURED, "", "Enter your server gateway URL.")
-        }
-        val api = ApiClientFactory.getApi(raw)
-            ?: return AiConnectionTestResult(
-                false,
-                AiConnectionMode.SERVER_GATEWAY,
-                "",
-                "Invalid URL. Use https:// for remote hosts (http:// allowed only for localhost, 127.0.0.1, or 10.0.2.2).",
-            )
-        return try {
-            val health = api.health()
-            if (!health.liveAiEnabled) {
-                AiConnectionTestResult(
-                    ok = false,
-                    mode = AiConnectionMode.SERVER_GATEWAY,
-                    message = "Server reached (v${health.version}), but GEMINI_API_KEY / AI_API_KEY is not configured on the server.",
-                )
-            } else {
-                val probe = runCatching { api.testGemini() }.getOrNull()
-                if (probe != null) {
-                    AiConnectionTestResult(
-                        ok = probe.ok,
-                        mode = AiConnectionMode.SERVER_GATEWAY,
-                        model = probe.model,
-                        message = probe.message.ifBlank { if (probe.ok) "Connected via ${probe.provider}." else "Server AI check failed." },
-                    )
-                } else {
-                    AiConnectionTestResult(
-                        ok = true,
-                        mode = AiConnectionMode.SERVER_GATEWAY,
-                        message = "Connected · v${health.version} · provider=${health.provider}",
-                    )
-                }
-            }
-        } catch (e: SocketTimeoutException) {
-            AiConnectionTestResult(false, AiConnectionMode.SERVER_GATEWAY, message = "Connection timed out.")
-        } catch (e: HttpException) {
-            AiConnectionTestResult(false, AiConnectionMode.SERVER_GATEWAY, message = "Server returned HTTP ${e.code()}.")
-        } catch (e: IOException) {
-            AiConnectionTestResult(false, AiConnectionMode.SERVER_GATEWAY, message = "Network error reaching server: ${e.message ?: "offline"}.")
-        } catch (e: Exception) {
-            AiConnectionTestResult(false, AiConnectionMode.SERVER_GATEWAY, message = e.message ?: "Connection failed.")
-        }
+        val disc = aiCourses.discoverAndVerifyGateway(urlOverride)
+        return AiConnectionTestResult(
+            ok = disc.ok,
+            mode = AiConnectionMode.SERVER_GATEWAY,
+            model = disc.fastModel,
+            strongModel = disc.strongModel,
+            message = disc.message,
+        )
     }
 
     /**
-     * Stage 1 — LEARN: Returns cached AI explanation or builds clean curriculum sections.
+     * Stage 1 — LEARN: Returns saved offline lesson sections OR generates complete lesson content
+     * via Gemini using verified model discovery. Never fabricates static demo content.
      */
     suspend fun getOrGenerateLearnContent(
         course: Course,
@@ -208,102 +138,51 @@ class LessonAiService(
                     return AiContentResult(decoded, fromCache = true)
                 }
             }
-        }
-
-        val fallback = LessonContentBuilder.buildLearnSections(lesson, difficulty)
-        val mode = resolveActiveMode()
-        if (mode == AiConnectionMode.UNCONFIGURED) {
-            return AiContentResult(fallback)
-        }
-
-        return try {
-            val rawPayloadJson = deduplicatedCall(cacheKey) {
-                val p = prefs.preferences.first()
-                when (mode) {
-                    AiConnectionMode.DIRECT_BYOK -> {
-                        val key = credentials.loadGeminiApiKey()
-                            ?: throw GeminiApiException(GeminiErrorKind.UNCONFIGURED, 0, "Gemini API key missing.")
-                        val resp = GeminiApiClient.generateContent(
-                            apiKey = key,
-                            model = p.geminiModel,
-                            systemInstruction = tutorSystemPrompt(course, chapterTitle, lesson, difficulty),
-                            turns = listOf(
-                                GeminiTurn(
-                                    role = "user",
-                                    text = buildLearnPrompt(course, chapterTitle, lesson, difficulty),
-                                ),
-                            ),
-                            temperature = 0.3,
-                            maxOutputTokens = 2200,
-                            expectJson = true,
-                        ).getOrThrow()
-                        val sections = json.decodeFromString<List<LearnSection>>(GeminiApiClient.stripJsonFences(resp.text))
-                        if (sections.isEmpty()) throw IllegalStateException("AI returned empty lesson sections.")
-                        json.encodeToString(
-                            GeneratedLearnPayload(
-                                sections = sections,
-                                source = "gemini",
-                                model = resp.model,
-                            ),
-                        )
-                    }
-                    AiConnectionMode.SERVER_GATEWAY -> {
-                        val api = ApiClientFactory.getApi(p.aiBackendUrl)
-                            ?: throw IllegalStateException("Invalid server gateway URL.")
-                        val resp = api.explainLesson(
-                            LessonExplainRequest(
-                                courseTitle = course.title,
-                                categoryTitle = course.categoryTitle,
-                                chapterTitle = chapterTitle,
-                                lessonTitle = lesson.title,
-                                lessonSummary = lesson.summary,
-                                keyConcepts = lesson.keyConcepts,
-                                prerequisites = lesson.prerequisites,
-                                difficulty = difficulty.label,
-                                referenceBody = lesson.explanation.take(1800),
-                            ),
-                        )
-                        if (resp.sections.isEmpty()) throw IllegalStateException("Server returned empty lesson sections.")
-                        json.encodeToString(
-                            GeneratedLearnPayload(
-                                sections = resp.sections,
-                                source = resp.provider.ifBlank { "backend" },
-                                model = resp.model,
-                            ),
-                        )
-                    }
-                    AiConnectionMode.UNCONFIGURED -> throw IllegalStateException("Unconfigured")
+            // Check canonical ai_lessons table (persisted full lesson payload)
+            db.aiCourseDao().getLesson(lesson.id)?.takeIf { it.hasFullContent && it.contentJson.isNotBlank() }?.let { row ->
+                val full = runCatching {
+                    json.decodeFromString<com.nexora.learning.core.network.FullLessonContentDto>(row.contentJson)
+                }.getOrNull()
+                if (full != null && full.sections.isNotEmpty()) {
+                    return AiContentResult(GeneratedLearnPayload(full.sections, row.provider, row.model), fromCache = true)
                 }
             }
-            val parsed = json.decodeFromString<GeneratedLearnPayload>(rawPayloadJson)
-            cacheDao.put(
-                LessonAiCacheEntity(
-                    cacheKey = cacheKey,
-                    lessonId = lesson.id,
-                    difficulty = difficulty.label,
-                    kind = "LEARN_EXPLANATION",
-                    contentJson = rawPayloadJson,
-                    provider = parsed.source,
-                    model = parsed.model,
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            AiContentResult(parsed)
-        } catch (e: Exception) {
-            AiContentResult(fallback, notice = "Showing built-in lesson content (${friendlyError(e)}).")
         }
+
+        val generated = aiCourses.ensureFullLessonContent(course.id, lesson.id, difficulty, forceRefresh)
+        return generated.fold(
+            onSuccess = { full ->
+                val lessonRow = db.aiCourseDao().getLesson(lesson.id)
+                AiContentResult(
+                    payload = GeneratedLearnPayload(
+                        sections = full.sections,
+                        source = lessonRow?.provider ?: "gemini",
+                        model = lessonRow?.model.orEmpty(),
+                    ),
+                    fromCache = false,
+                )
+            },
+            onFailure = { err ->
+                val kind = (err as? AiCourseException)?.errorKind ?: GeminiErrorKind.NETWORK_ERROR
+                AiContentResult(
+                    payload = GeneratedLearnPayload(emptyList(), source = "unavailable"),
+                    notice = err.message ?: "Unable to generate lesson content.",
+                    isUnavailable = true,
+                    errorKind = kind,
+                )
+            },
+        )
     }
 
     /**
-     * Stage 2 — PRACTICE: Returns cached AI practice exercises (Easy -> Medium -> Hard)
-     * tailored to the lesson just completed, or falls back to curriculum-grounded items.
+     * Stage 2 — PRACTICE: Returns saved Room practice exercises or generates them live via Gemini.
      */
     suspend fun getOrGeneratePracticeSet(
         course: Course,
         chapterTitle: String,
         lesson: Lesson,
         difficulty: LearningDifficulty,
-        practiceBank: List<PracticeItem>,
+        @Suppress("UNUSED_PARAMETER") practiceBank: List<PracticeItem>,
         forceRefresh: Boolean = false,
     ): AiContentResult<GeneratedPracticePayload> {
         val cacheKey = "${lesson.id}|${difficulty.label}|PRACTICE_SET"
@@ -314,104 +193,52 @@ class LessonAiService(
                     return AiContentResult(decoded, fromCache = true)
                 }
             }
-        }
-
-        val fallback = LessonContentBuilder.buildPracticeSet(course, lesson, practiceBank)
-        val mode = resolveActiveMode()
-        if (mode == AiConnectionMode.UNCONFIGURED) {
-            return AiContentResult(fallback)
-        }
-
-        return try {
-            val rawPayloadJson = deduplicatedCall(cacheKey) {
-                val p = prefs.preferences.first()
-                when (mode) {
-                    AiConnectionMode.DIRECT_BYOK -> {
-                        val key = credentials.loadGeminiApiKey()
-                            ?: throw GeminiApiException(GeminiErrorKind.UNCONFIGURED, 0, "Gemini API key missing.")
-                        val resp = GeminiApiClient.generateContent(
-                            apiKey = key,
-                            model = p.geminiModel,
-                            systemInstruction = tutorSystemPrompt(course, chapterTitle, lesson, difficulty),
-                            turns = listOf(
-                                GeminiTurn(role = "user", text = buildPracticePrompt(course, chapterTitle, lesson, difficulty)),
-                            ),
-                            temperature = 0.4,
-                            maxOutputTokens = 2000,
-                            expectJson = true,
-                        ).getOrThrow()
-                        val rawItems = json.decodeFromString<List<LessonPracticeItem>>(GeminiApiClient.stripJsonFences(resp.text))
-                        val valid = sanitizePracticeItems(rawItems, lesson.id)
-                        if (valid.isEmpty()) throw IllegalStateException("AI returned invalid practice exercises.")
-                        json.encodeToString(GeneratedPracticePayload(valid, source = "gemini", model = resp.model))
-                    }
-                    AiConnectionMode.SERVER_GATEWAY -> {
-                        val api = ApiClientFactory.getApi(p.aiBackendUrl)
-                            ?: throw IllegalStateException("Invalid server gateway URL.")
-                        val resp = api.generatePractice(
-                            PracticeGenerateRequest(
-                                courseTitle = "${course.title} — ${lesson.title}",
-                                completedLessons = listOf(lesson.title),
-                                weakTopics = lesson.keyConcepts.take(4),
-                                count = 4,
-                                difficulty = difficulty.label,
-                            ),
-                        )
-                        val mapped = resp.items.mapIndexed { idx, dto ->
-                            LessonPracticeItem(
-                                id = "${lesson.id}-ai-p-$idx",
-                                difficulty = when (idx) { 0 -> "Easy"; 1, 2 -> "Medium"; else -> "Hard" },
-                                type = when (dto.type.uppercase()) {
-                                    "FILL_BLANK" -> "FILL_BLANK"
-                                    "SHORT_ANSWER", "PROBLEM_SOLVING" -> "SHORT_ANSWER"
-                                    else -> "MCQ"
-                                },
-                                prompt = dto.prompt,
-                                options = dto.options,
-                                correctIndex = dto.correctIndex.coerceIn(0, (dto.options.size - 1).coerceAtLeast(0)),
-                                acceptedAnswers = dto.acceptedAnswers,
-                                keywords = dto.keywords,
-                                hint = dto.hints.firstOrNull().orEmpty(),
-                                explanation = dto.explanation,
-                                solutionSteps = dto.solutionSteps,
-                                isAiGenerated = true,
-                            )
-                        }.filter { it.prompt.isNotBlank() }
-                        if (mapped.isEmpty()) throw IllegalStateException("Server returned no practice items.")
-                        json.encodeToString(GeneratedPracticePayload(mapped, source = resp.provider.ifBlank { "backend" }, model = resp.model))
-                    }
-                    AiConnectionMode.UNCONFIGURED -> throw IllegalStateException("Unconfigured")
+            val savedRows = db.aiCourseDao().getPracticeForLesson(lesson.id)
+            if (savedRows.isNotEmpty()) {
+                val items = savedRows.mapNotNull { r ->
+                    runCatching { json.decodeFromString<LessonPracticeItem>(r.payloadJson) }.getOrNull()
+                }
+                if (items.isNotEmpty()) {
+                    return AiContentResult(GeneratedPracticePayload(items, "saved", ""), fromCache = true)
                 }
             }
-            val parsed = json.decodeFromString<GeneratedPracticePayload>(rawPayloadJson)
-            cacheDao.put(
-                LessonAiCacheEntity(
-                    cacheKey = cacheKey,
-                    lessonId = lesson.id,
-                    difficulty = difficulty.label,
-                    kind = "PRACTICE_SET",
-                    contentJson = rawPayloadJson,
-                    provider = parsed.source,
-                    model = parsed.model,
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            AiContentResult(parsed)
-        } catch (e: Exception) {
-            AiContentResult(fallback, notice = "Using built-in lesson practice (${friendlyError(e)}).")
         }
+
+        val generated = aiCourses.ensureFullLessonContent(course.id, lesson.id, difficulty, forceRefresh)
+        return generated.fold(
+            onSuccess = { full ->
+                val row = db.aiCourseDao().getLesson(lesson.id)
+                if (full.practice.isEmpty()) {
+                    AiContentResult(
+                        payload = GeneratedPracticePayload(emptyList(), "unavailable"),
+                        notice = "Gemini returned no practice exercises for this lesson. Tap Retry.",
+                        isUnavailable = true,
+                        errorKind = GeminiErrorKind.INVALID_RESPONSE,
+                    )
+                } else {
+                    AiContentResult(GeneratedPracticePayload(full.practice, row?.provider ?: "gemini", row?.model.orEmpty()))
+                }
+            },
+            onFailure = { err ->
+                AiContentResult(
+                    payload = GeneratedPracticePayload(emptyList(), "unavailable"),
+                    notice = err.message ?: "Unable to generate practice exercises.",
+                    isUnavailable = true,
+                    errorKind = (err as? AiCourseException)?.errorKind ?: GeminiErrorKind.NETWORK_ERROR,
+                )
+            },
+        )
     }
 
     /**
-     * Stage 3 — QUESTIONS: Returns cached 6–8 lesson-specific questions spanning
-     * MCQ, MULTI_SELECT, TRUE_FALSE, and SHORT_ANSWER.
+     * Stage 3 — QUESTIONS: Returns saved 4-type assessment questions or generates them live via Gemini.
      */
     suspend fun getOrGenerateQuestionSet(
         course: Course,
         chapterTitle: String,
         lesson: Lesson,
         difficulty: LearningDifficulty,
-        practiceBank: List<PracticeItem>,
+        @Suppress("UNUSED_PARAMETER") practiceBank: List<PracticeItem>,
         forceRefresh: Boolean = false,
     ): AiContentResult<GeneratedQuizPayload> {
         val cacheKey = "${lesson.id}|${difficulty.label}|QUESTION_SET"
@@ -422,80 +249,46 @@ class LessonAiService(
                     return AiContentResult(decoded, fromCache = true)
                 }
             }
-        }
-
-        val fallback = LessonContentBuilder.buildQuestionSet(course, lesson, practiceBank)
-        val mode = resolveActiveMode()
-        if (mode == AiConnectionMode.UNCONFIGURED) {
-            return AiContentResult(fallback)
-        }
-
-        return try {
-            val rawPayloadJson = deduplicatedCall(cacheKey) {
-                val p = prefs.preferences.first()
-                when (mode) {
-                    AiConnectionMode.DIRECT_BYOK -> {
-                        val key = credentials.loadGeminiApiKey()
-                            ?: throw GeminiApiException(GeminiErrorKind.UNCONFIGURED, 0, "Gemini API key missing.")
-                        val resp = GeminiApiClient.generateContent(
-                            apiKey = key,
-                            model = p.geminiModel,
-                            systemInstruction = tutorSystemPrompt(course, chapterTitle, lesson, difficulty),
-                            turns = listOf(
-                                GeminiTurn(role = "user", text = buildQuestionsPrompt(course, chapterTitle, lesson, difficulty)),
-                            ),
-                            temperature = 0.35,
-                            maxOutputTokens = 2600,
-                            expectJson = true,
-                        ).getOrThrow()
-                        val rawItems = json.decodeFromString<List<LessonQuizItem>>(GeminiApiClient.stripJsonFences(resp.text))
-                        val valid = sanitizeQuizItems(rawItems, lesson.id)
-                        if (valid.size < 4) throw IllegalStateException("AI returned too few valid questions.")
-                        json.encodeToString(GeneratedQuizPayload(valid, source = "gemini", model = resp.model))
-                    }
-                    AiConnectionMode.SERVER_GATEWAY -> {
-                        val api = ApiClientFactory.getApi(p.aiBackendUrl)
-                            ?: throw IllegalStateException("Invalid server gateway URL.")
-                        val resp = api.generateLessonQuestions(
-                            LessonQuestionsRequest(
-                                courseTitle = course.title,
-                                chapterTitle = chapterTitle,
-                                lessonTitle = lesson.title,
-                                lessonSummary = lesson.summary,
-                                keyConcepts = lesson.keyConcepts,
-                                difficulty = difficulty.label,
-                                count = 8,
-                            ),
-                        )
-                        val valid = sanitizeQuizItems(resp.items, lesson.id)
-                        if (valid.isEmpty()) throw IllegalStateException("Server returned empty question set.")
-                        json.encodeToString(GeneratedQuizPayload(valid, source = resp.provider.ifBlank { "backend" }, model = resp.model))
-                    }
-                    AiConnectionMode.UNCONFIGURED -> throw IllegalStateException("Unconfigured")
+            val savedRows = db.aiCourseDao().getQuestionsForLesson(lesson.id)
+            if (savedRows.isNotEmpty()) {
+                val items = savedRows.mapNotNull { r ->
+                    runCatching { json.decodeFromString<LessonQuizItem>(r.payloadJson) }.getOrNull()
+                }
+                if (items.isNotEmpty()) {
+                    return AiContentResult(GeneratedQuizPayload(items, "saved", ""), fromCache = true)
                 }
             }
-            val parsed = json.decodeFromString<GeneratedQuizPayload>(rawPayloadJson)
-            cacheDao.put(
-                LessonAiCacheEntity(
-                    cacheKey = cacheKey,
-                    lessonId = lesson.id,
-                    difficulty = difficulty.label,
-                    kind = "QUESTION_SET",
-                    contentJson = rawPayloadJson,
-                    provider = parsed.source,
-                    model = parsed.model,
-                    createdAtMs = System.currentTimeMillis(),
-                ),
-            )
-            AiContentResult(parsed)
-        } catch (e: Exception) {
-            AiContentResult(fallback, notice = "Using built-in lesson quiz (${friendlyError(e)}).")
         }
+
+        val generated = aiCourses.ensureFullLessonContent(course.id, lesson.id, difficulty, forceRefresh)
+        return generated.fold(
+            onSuccess = { full ->
+                val row = db.aiCourseDao().getLesson(lesson.id)
+                if (full.questions.isEmpty()) {
+                    AiContentResult(
+                        payload = GeneratedQuizPayload(emptyList(), "unavailable"),
+                        notice = "Gemini returned no assessment questions. Tap Retry.",
+                        isUnavailable = true,
+                        errorKind = GeminiErrorKind.INVALID_RESPONSE,
+                    )
+                } else {
+                    AiContentResult(GeneratedQuizPayload(full.questions, row?.provider ?: "gemini", row?.model.orEmpty()))
+                }
+            },
+            onFailure = { err ->
+                AiContentResult(
+                    payload = GeneratedQuizPayload(emptyList(), "unavailable"),
+                    notice = err.message ?: "Unable to generate questions.",
+                    isUnavailable = true,
+                    errorKind = (err as? AiCourseException)?.errorKind ?: GeminiErrorKind.NETWORK_ERROR,
+                )
+            },
+        )
     }
 
     /**
-     * Evaluates a short-answer response via Gemini / Server Gateway when available,
-     * falling back cleanly to LessonQuizGrader rubric if offline or unconfigured.
+     * Grades short answers via Gemini / Backend Proxy when online & configured;
+     * uses transparent local keyword rubric when offline (never labeled "AI Graded").
      */
     suspend fun evaluateShortAnswer(
         course: Course,
@@ -519,7 +312,7 @@ class LessonAiService(
             selectedIndices = emptySet(),
             textInput = userAnswer,
         )
-        if (userAnswer.trim().length < 2) return localResult
+        if (userAnswer.trim().length < 2 || !networkMonitor.isOnline()) return localResult
         val mode = resolveActiveMode()
         if (mode == AiConnectionMode.UNCONFIGURED) return localResult
 
@@ -528,6 +321,7 @@ class LessonAiService(
             when (mode) {
                 AiConnectionMode.DIRECT_BYOK -> {
                     val key = credentials.loadGeminiApiKey() ?: return localResult
+                    val model = aiCourses.ensureDirectModel(preferStrong = false).getOrNull() ?: return localResult
                     val evalPrompt = """
                         Evaluate the student's short answer for "${lesson.title}" (${course.title}, ${difficulty.label} level).
                         Question: $prompt
@@ -538,11 +332,11 @@ class LessonAiService(
                     """.trimIndent()
                     val resp = GeminiApiClient.generateContent(
                         apiKey = key,
-                        model = p.geminiModel,
+                        model = model,
                         systemInstruction = "You are a constructive, accurate academic tutor. Output strict valid JSON only.",
                         turns = listOf(GeminiTurn("user", evalPrompt)),
                         temperature = 0.15,
-                        maxOutputTokens = 450,
+                        maxOutputTokens = 700,
                         expectJson = true,
                     ).getOrThrow()
                     val dto = json.decodeFromString<AiEvalDto>(GeminiApiClient.stripJsonFences(resp.text))
@@ -552,28 +346,16 @@ class LessonAiService(
                             append(" Tip: ${dto.improvementTip.trim()}")
                         }
                     }
-                    QuizEvalResult(
-                        correct = dto.correct,
-                        scorePercent = dto.scorePercent.coerceIn(0, 100),
-                        feedback = feedbackText,
-                        gradedByAi = true,
-                    )
+                    QuizEvalResult(dto.correct, dto.scorePercent.coerceIn(0, 100), feedbackText, gradedByAi = true)
                 }
                 AiConnectionMode.SERVER_GATEWAY -> {
                     val api = ApiClientFactory.getApi(p.aiBackendUrl) ?: return localResult
                     val dto = api.evaluateAnswer(
-                        EvaluateAnswerRequest(
-                            prompt = prompt,
-                            expectedAnswer = expectedExplanation,
-                            userAnswer = userAnswer,
-                            subjectTitle = "${course.title} — ${lesson.title}",
-                        ),
+                        EvaluateAnswerRequest(prompt, expectedExplanation, userAnswer, "${course.title} — ${lesson.title}"),
                     ).evaluation
                     val feedbackText = buildString {
                         append(dto.feedback.trim().ifBlank { expectedExplanation })
-                        if (!dto.correct && dto.improvementTip.isNotBlank()) {
-                            append(" Tip: ${dto.improvementTip.trim()}")
-                        }
+                        if (!dto.correct && dto.improvementTip.isNotBlank()) append(" Tip: ${dto.improvementTip.trim()}")
                     }
                     QuizEvalResult(dto.correct, dto.scorePercent.coerceIn(0, 100), feedbackText, gradedByAi = true)
                 }
@@ -583,8 +365,8 @@ class LessonAiService(
     }
 
     /**
-     * Stage 4 — DOUBT SOLVING: Full contextual AI tutor conversation supporting optional image upload
-     * (textbook photo / question screenshot) and persistent Room history (`threadId = "lesson:${lesson.id}"`).
+     * Stage 4 — DOUBT SOLVING: Context-aware live tutoring (supports text + images + follow-ups).
+     * Never returns fake placeholder answers pretending to be AI.
      */
     suspend fun sendDoubtMessage(
         course: Course,
@@ -608,13 +390,7 @@ class LessonAiService(
 
         val now = System.currentTimeMillis()
         tutorDao.upsertThread(
-            LearningThreadEntity(
-                threadId = threadId,
-                title = lesson.title.take(60),
-                lessonId = lesson.id,
-                mode = "learning_tutor",
-                updatedAtMs = now,
-            ),
+            LearningThreadEntity(threadId, lesson.title.take(60), lesson.id, "learning_tutor", now),
         )
         tutorDao.insertMessage(
             ChatMessageEntity(
@@ -630,37 +406,58 @@ class LessonAiService(
             ),
         )
 
+        if (!networkMonitor.isOnline()) {
+            return DoubtTurnOutcome(
+                source = "error",
+                notice = "No internet connection. Connect to Wi-Fi or mobile data to ask your AI teacher.",
+                error = true,
+            )
+        }
+
         val mode = resolveActiveMode()
+        if (mode == AiConnectionMode.UNCONFIGURED) {
+            return DoubtTurnOutcome(
+                source = "error",
+                notice = "Configure your Google Gemini API key or backend proxy in AI Configuration to solve doubts.",
+                error = true,
+            )
+        }
+
         val systemPrompt = buildDoubtSystemPrompt(course, chapterTitle, lesson, difficulty, practiceSummary, quizMistakes)
-        val historyTurns = recentHistory.takeLast(10)
+        val historyTurns = recentHistory.takeLast(6)
 
         if (mode == AiConnectionMode.DIRECT_BYOK) {
             val key = credentials.loadGeminiApiKey()
-            val p = prefs.preferences.first()
-            if (key != null) {
-                val turns = buildList {
-                    historyTurns.forEach { h ->
-                        add(GeminiTurn(role = if (h.role == "assistant") "model" else "user", text = h.content.take(1800)))
-                    }
-                    add(
-                        GeminiTurn(
-                            role = "user",
-                            text = trimmed,
-                            imageBase64 = imageBase64,
-                            imageMimeType = imageMimeType,
-                        ),
-                    )
+                ?: return DoubtTurnOutcome(source = "error", notice = "Gemini API key missing.", error = true)
+            val modelRes = aiCourses.ensureDirectModel(preferStrong = true)
+            if (modelRes.isFailure) {
+                return DoubtTurnOutcome(source = "error", notice = modelRes.exceptionOrNull()?.message ?: "No verified Gemini model.", error = true)
+            }
+            var activeModel = modelRes.getOrThrow()
+            val turns = buildList {
+                historyTurns.forEach { h ->
+                    add(GeminiTurn(role = if (h.role == "assistant") "model" else "user", text = h.content.take(1200)))
                 }
-                val resp = GeminiApiClient.generateContent(
-                    apiKey = key,
-                    model = p.geminiModel,
-                    systemInstruction = systemPrompt,
-                    turns = turns,
-                    temperature = if (action == "eli5") 0.5 else 0.35,
-                    maxOutputTokens = 1600,
-                )
-                if (resp.isSuccess) {
-                    val out = resp.getOrThrow()
+                add(GeminiTurn("user", trimmed, imageBase64, imageMimeType))
+            }
+            var resp = GeminiApiClient.generateContent(
+                apiKey = key,
+                model = activeModel,
+                systemInstruction = systemPrompt,
+                turns = turns,
+                temperature = if (action == "eli5") 0.5 else 0.35,
+                maxOutputTokens = 2000,
+            )
+            // Retry once with auto-rediscovered model if saved model became unavailable
+            if ((resp.exceptionOrNull() as? GeminiApiException)?.kind == GeminiErrorKind.MODEL_UNAVAILABLE) {
+                val redisc = aiCourses.discoverAndVerifyDirect(key)
+                if (redisc.ok && redisc.strongModel.isNotBlank()) {
+                    activeModel = redisc.strongModel
+                    resp = GeminiApiClient.generateContent(key, activeModel, systemPrompt, turns, if (action == "eli5") 0.5 else 0.35, 2000)
+                }
+            }
+            return resp.fold(
+                onSuccess = { out ->
                     tutorDao.insertMessage(
                         ChatMessageEntity(
                             threadId = threadId,
@@ -673,262 +470,144 @@ class LessonAiService(
                             createdAtMs = System.currentTimeMillis(),
                         ),
                     )
-                    return DoubtTurnOutcome(source = "gemini")
-                } else {
-                    val err = resp.exceptionOrNull()
-                    val fallbackMsg = if (!imageBase64.isNullOrBlank()) {
-                        "I couldn't analyze the attached image right now (${friendlyError(err)}). You can retry or describe the problem in text."
-                    } else {
-                        OfflineTutorEngine.respond(trimmed, action, difficulty.label, action == "eli5", course, lesson)
-                    }
-                    tutorDao.insertMessage(
-                        ChatMessageEntity(
-                            threadId = threadId,
-                            lessonId = lesson.id,
-                            role = "assistant",
-                            mode = "learning_tutor",
-                            eli5 = action == "eli5",
-                            source = "offline",
-                            content = fallbackMsg,
-                            createdAtMs = System.currentTimeMillis(),
-                        ),
-                    )
-                    return DoubtTurnOutcome(source = "offline", notice = friendlyError(err), error = true)
-                }
-            }
+                    DoubtTurnOutcome(source = "gemini")
+                },
+                onFailure = { err ->
+                    DoubtTurnOutcome(source = "error", notice = friendlyError(err), error = true)
+                },
+            )
         }
 
-        if (mode == AiConnectionMode.SERVER_GATEWAY) {
-            val p = prefs.preferences.first()
-            val api = ApiClientFactory.getApi(p.aiBackendUrl)
-            if (api != null) {
-                val resp = runCatching {
-                    api.tutorChat(
+        val p = prefs.preferences.first()
+        val api = ApiClientFactory.getApi(p.aiBackendUrl)
+            ?: return DoubtTurnOutcome(source = "error", notice = "Invalid backend proxy URL.", error = true)
+        return runCatching {
+            api.tutorChat(
+                TutorChatRequest(
+                    message = trimmed,
+                    mode = "learning_tutor",
+                    eli5 = action == "eli5",
+                    action = action,
+                    subjectTitle = course.title,
+                    chapterTitle = chapterTitle,
+                    lessonTitle = lesson.title,
+                    lessonSummary = lesson.summary,
+                    lessonKeyConcepts = lesson.keyConcepts,
+                    difficulty = difficulty.label,
+                    history = historyTurns.map { TutorHistoryTurn(it.role, it.content.take(1200)) },
+                    imageBase64 = imageBase64,
+                    imageMimeType = imageMimeType,
+                ),
+            )
+        }.fold(
+            onSuccess = { out ->
+                tutorDao.insertMessage(
+                    ChatMessageEntity(
+                        threadId = threadId,
+                        lessonId = lesson.id,
+                        role = "assistant",
+                        mode = out.mode,
+                        eli5 = action == "eli5",
+                        source = out.provider.ifBlank { "backend" },
+                        content = out.reply,
+                        createdAtMs = System.currentTimeMillis(),
+                    ),
+                )
+                DoubtTurnOutcome(source = out.provider.ifBlank { "backend" })
+            },
+            onFailure = { err ->
+                DoubtTurnOutcome(source = "error", notice = friendlyError(err), error = true)
+            },
+        )
+    }
+
+    suspend fun generateExtraStudyAid(
+        course: Course,
+        chapterTitle: String,
+        lesson: Lesson,
+        difficulty: LearningDifficulty,
+        kind: String,
+        forceRefresh: Boolean = false,
+    ): AiContentResult<String> {
+        val normKind = if (kind.equals("SUMMARY", ignoreCase = true)) "SUMMARY" else "EXAMPLES"
+        val cacheKey = "${lesson.id}|${difficulty.label}|AID_$normKind"
+        if (!forceRefresh) {
+            cacheDao.get(cacheKey)?.let { cached ->
+                if (cached.contentJson.isNotBlank()) return AiContentResult(cached.contentJson, fromCache = true)
+            }
+        }
+        if (!networkMonitor.isOnline()) {
+            return AiContentResult("", notice = "Internet required to generate extra ${normKind.lowercase()}.", isUnavailable = true, errorKind = GeminiErrorKind.NETWORK_ERROR)
+        }
+        val mode = resolveActiveMode()
+        if (mode == AiConnectionMode.UNCONFIGURED) {
+            return AiContentResult("", notice = "Configure Gemini API key in AI Configuration.", isUnavailable = true, errorKind = GeminiErrorKind.UNCONFIGURED)
+        }
+
+        val userPrompt = if (normKind == "SUMMARY") {
+            "Create a concise Markdown revision summary of \"${lesson.title}\" (${course.title} / $chapterTitle) for a ${difficulty.label} student: core takeaway, 3-5 bullet rules, and 1 common trap to avoid."
+        } else {
+            "Provide 2 distinct worked examples of \"${lesson.title}\" (${course.title} / $chapterTitle) adapted for ${difficulty.label} learners. Explain WHY each step works."
+        }
+
+        return try {
+            val (text, modelUsed) = when (mode) {
+                AiConnectionMode.DIRECT_BYOK -> {
+                    val key = credentials.loadGeminiApiKey() ?: throw GeminiApiException(GeminiErrorKind.UNCONFIGURED, 0, "Gemini key missing.")
+                    val model = aiCourses.ensureDirectModel(preferStrong = false).getOrThrow()
+                    val r = GeminiApiClient.generateContent(key, model, tutorSystemPrompt(course, chapterTitle, lesson, difficulty, LessonStage.LEARN), listOf(GeminiTurn("user", userPrompt)), 0.35, 1600).getOrThrow()
+                    r.text to r.model
+                }
+                AiConnectionMode.SERVER_GATEWAY -> {
+                    val api = ApiClientFactory.getApi(prefs.preferences.first().aiBackendUrl) ?: throw IllegalStateException("Invalid server URL.")
+                    val r = api.tutorChat(
                         TutorChatRequest(
-                            message = trimmed,
+                            message = userPrompt,
                             mode = "learning_tutor",
-                            eli5 = action == "eli5",
-                            action = action,
+                            action = if (normKind == "SUMMARY") "summary" else "example",
                             subjectTitle = course.title,
                             chapterTitle = chapterTitle,
                             lessonTitle = lesson.title,
                             lessonSummary = lesson.summary,
                             lessonKeyConcepts = lesson.keyConcepts,
                             difficulty = difficulty.label,
-                            history = historyTurns.map { TutorHistoryTurn(it.role, it.content.take(1200)) },
-                            imageBase64 = imageBase64,
-                            imageMimeType = imageMimeType,
                         ),
                     )
+                    r.reply to r.model
                 }
-                if (resp.isSuccess) {
-                    val out = resp.getOrThrow()
-                    tutorDao.insertMessage(
-                        ChatMessageEntity(
-                            threadId = threadId,
-                            lessonId = lesson.id,
-                            role = "assistant",
-                            mode = out.mode,
-                            eli5 = action == "eli5",
-                            source = out.provider.ifBlank { "backend" },
-                            content = out.reply,
-                            createdAtMs = System.currentTimeMillis(),
-                        ),
-                    )
-                    return DoubtTurnOutcome(source = out.provider.ifBlank { "backend" })
-                } else {
-                    val errMsg = friendlyError(resp.exceptionOrNull())
-                    val fallbackMsg = if (!imageBase64.isNullOrBlank()) {
-                        "I couldn't analyze the attached image via the server ($errMsg). Retry or type out the question."
-                    } else {
-                        OfflineTutorEngine.respond(trimmed, action, difficulty.label, action == "eli5", course, lesson)
-                    }
-                    tutorDao.insertMessage(
-                        ChatMessageEntity(
-                            threadId = threadId,
-                            lessonId = lesson.id,
-                            role = "assistant",
-                            mode = "learning_tutor",
-                            eli5 = action == "eli5",
-                            source = "offline",
-                            content = fallbackMsg,
-                            createdAtMs = System.currentTimeMillis(),
-                        ),
-                    )
-                    return DoubtTurnOutcome(source = "offline", notice = errMsg, error = true)
-                }
+                AiConnectionMode.UNCONFIGURED -> throw IllegalStateException("Unconfigured")
             }
-        }
-
-        // Honest offline fallback (never fakes image reading)
-        val offlineText = if (!imageBase64.isNullOrBlank()) {
-            "Image analysis requires a live Google Gemini API key (Direct mode or Server Gateway). Configure your key in Settings → Google Gemini API to inspect photos of questions or textbook pages. Meanwhile, type the text of the question and I'll help using the built-in lesson guide."
-        } else {
-            OfflineTutorEngine.respond(trimmed, action, difficulty.label, action == "eli5", course, lesson)
-        }
-        tutorDao.insertMessage(
-            ChatMessageEntity(
-                threadId = threadId,
-                lessonId = lesson.id,
-                role = "assistant",
-                mode = "learning_tutor",
-                eli5 = action == "eli5",
-                source = "offline",
-                content = offlineText,
-                createdAtMs = System.currentTimeMillis(),
-            ),
-        )
-        return DoubtTurnOutcome(
-            source = "offline",
-            notice = "Configure Google Gemini in Settings for live contextual tutoring & image solving.",
-        )
-    }
-
-    private suspend fun deduplicatedCall(key: String, block: suspend () -> String): String {
-        val (deferred, isOwner) = inFlightMutex.withLock {
-            val existing = inFlight[key]
-            if (existing != null) existing to false
-            else {
-                val created = CompletableDeferred<String>()
-                inFlight[key] = created
-                created to true
-            }
-        }
-        if (!isOwner) return deferred.await()
-        return try {
-            val value = block()
-            deferred.complete(value)
-            value
-        } catch (t: Throwable) {
-            deferred.completeExceptionally(t)
-            throw t
-        } finally {
-            inFlightMutex.withLock {
-                if (inFlight[key] === deferred) inFlight.remove(key)
-            }
+            cacheDao.put(
+                LessonAiCacheEntity(
+                    cacheKey = cacheKey,
+                    lessonId = lesson.id,
+                    difficulty = difficulty.label,
+                    kind = "AID_$normKind",
+                    contentJson = text,
+                    provider = if (mode == AiConnectionMode.DIRECT_BYOK) "gemini" else "backend",
+                    model = modelUsed,
+                    createdAtMs = System.currentTimeMillis(),
+                ),
+            )
+            AiContentResult(text)
+        } catch (e: Exception) {
+            AiContentResult("", notice = friendlyError(e), isUnavailable = true, errorKind = GeminiErrorKind.SERVER_ERROR)
         }
     }
-
-    private fun sanitizePracticeItems(raw: List<LessonPracticeItem>, lessonId: String): List<LessonPracticeItem> =
-        raw.mapIndexedNotNull { idx, item ->
-            val prompt = item.prompt.trim()
-            if (prompt.isEmpty()) return@mapIndexedNotNull null
-            val normType = when (item.type.uppercase()) {
-                "FILL_BLANK" -> "FILL_BLANK"
-                "SHORT_ANSWER" -> "SHORT_ANSWER"
-                else -> if (item.options.size >= 2) "MCQ" else "SHORT_ANSWER"
-            }
-            item.copy(
-                id = "${lessonId}-ai-p-$idx",
-                difficulty = when (item.difficulty.lowercase()) {
-                    "easy", "beginner" -> "Easy"
-                    "hard", "advanced" -> "Hard"
-                    else -> "Medium"
-                },
-                type = normType,
-                correctIndex = if (item.options.isNotEmpty()) item.correctIndex.coerceIn(0, item.options.lastIndex) else 0,
-                isAiGenerated = true,
-            )
-        }.take(6)
-
-    private fun sanitizeQuizItems(raw: List<LessonQuizItem>, lessonId: String): List<LessonQuizItem> =
-        raw.mapIndexedNotNull { idx, item ->
-            val prompt = item.prompt.trim()
-            if (prompt.isEmpty()) return@mapIndexedNotNull null
-            val normType = when (item.type.uppercase()) {
-                "MULTI_SELECT" -> if (item.options.size >= 3) "MULTI_SELECT" else "MCQ"
-                "TRUE_FALSE" -> "TRUE_FALSE"
-                "SHORT_ANSWER" -> "SHORT_ANSWER"
-                else -> if (item.options.size >= 2) "MCQ" else "SHORT_ANSWER"
-            }
-            val options = if (normType == "TRUE_FALSE") listOf("True", "False") else item.options
-            val validIndices = when (normType) {
-                "TRUE_FALSE", "MCQ" -> listOf((item.correctIndices.firstOrNull() ?: 0).coerceIn(0, (options.size - 1).coerceAtLeast(0)))
-                "MULTI_SELECT" -> item.correctIndices.filter { it in options.indices }.distinct().ifEmpty { listOf(0) }
-                else -> emptyList()
-            }
-            item.copy(
-                id = "${lessonId}-ai-q-$idx",
-                type = normType,
-                options = options,
-                correctIndices = validIndices,
-                isAiGenerated = true,
-            )
-        }.take(10)
 
     private fun tutorSystemPrompt(
         course: Course,
         chapterTitle: String,
         lesson: Lesson,
         difficulty: LearningDifficulty,
+        stage: LessonStage,
     ): String = """
-        You are NEXORA, a calm, structured personal AI tutor.
-        Strict Teaching Behaviour:
-        - Teach before testing; never skip prerequisite concepts.
-        - Adapt language and depth strictly for ${difficulty.label} learners.
-        - Keep sections concise and scannable so students are never overwhelmed.
-        - Explain mistakes constructively and focus on WHY.
-        - Stay strictly aligned with this lesson — never generate unrelated topics.
-        Current Context:
-        - Subject: ${course.categoryTitle} / ${course.title}
-        - Chapter: $chapterTitle
-        - Lesson: ${lesson.title}
-        - Summary: ${lesson.summary}
-        - Key Concepts: ${lesson.keyConcepts.joinToString(", ")}
-        - Prerequisites: ${lesson.prerequisites.joinToString(", ")}
-    """.trimIndent()
-
-    private fun buildLearnPrompt(
-        course: Course,
-        chapterTitle: String,
-        lesson: Lesson,
-        difficulty: LearningDifficulty,
-    ): String = """
-        Break down the lesson "${lesson.title}" into 4–5 small, digestible sequential sections for a ${difficulty.label} student.
-        Reference syllabus content:
-        ${lesson.explanation.take(1800)}
-        Worked example: ${lesson.exampleTitle} — ${lesson.exampleBody.take(600)}
-        Misconceptions: ${lesson.misconceptions.joinToString(" | ")}
-        Revision notes: ${lesson.revisionNotes.joinToString(" | ")}
-        Return STRICT JSON ARRAY ONLY (no markdown fences) with objects:
-        [{"id":"overview","title":"...","body":"Markdown explanation","kind":"OVERVIEW|CONCEPT|EXAMPLE|TAKEAWAYS","bullets":["..."],"codeSnippet":"","walkthroughSteps":["..."],"includeVisuals":false}]
-        Rules:
-        - Section 1 (OVERVIEW): brief goal, why it matters, and prerequisites.
-        - Section 2 (CONCEPT): step-by-step simple explanation adapted for ${difficulty.label}.
-        - Section 3 (EXAMPLE): concrete worked example with walkthroughSteps.
-        - Section 4 (TAKEAWAYS): concise revision bullets + common pitfall to avoid.
-    """.trimIndent()
-
-    private fun buildPracticePrompt(
-        course: Course,
-        chapterTitle: String,
-        lesson: Lesson,
-        difficulty: LearningDifficulty,
-    ): String = """
-        Generate 4 progressive practice exercises strictly grounded in "${lesson.title}" (${course.title} / $chapterTitle) for ${difficulty.label} learners.
-        Order them Easy -> Medium -> Medium -> Hard.
-        Mix MCQ, FILL_BLANK, and SHORT_ANSWER.
-        Key concepts: ${lesson.keyConcepts.joinToString(", ")}
-        Worked example: ${lesson.exampleTitle}
-        Return STRICT JSON ARRAY ONLY:
-        [{"id":"p1","difficulty":"Easy|Medium|Hard","type":"MCQ|FILL_BLANK|SHORT_ANSWER","prompt":"...","options":["A","B","C","D"],"correctIndex":0,"acceptedAnswers":["..."],"keywords":["..."],"hint":"...","explanation":"why correct/incorrect","solutionSteps":["step 1","step 2"]}]
-    """.trimIndent()
-
-    private fun buildQuestionsPrompt(
-        course: Course,
-        chapterTitle: String,
-        lesson: Lesson,
-        difficulty: LearningDifficulty,
-    ): String = """
-        Generate 8 assessment questions strictly testing "${lesson.title}" (${course.title} / $chapterTitle) at ${difficulty.label} difficulty.
-        Must include ALL 4 types:
-        - 3 MCQ (4 options, 1 correctIndex in correctIndices)
-        - 2 MULTI_SELECT (4 options, 2-3 correct indices in correctIndices)
-        - 2 TRUE_FALSE (options ["True","False"], 1 index in correctIndices)
-        - 1 SHORT_ANSWER (options [], correctIndices [], provide keywords & explanation)
-        Key concepts: ${lesson.keyConcepts.joinToString(", ")}
-        Return STRICT JSON ARRAY ONLY:
-        [{"id":"q1","type":"MCQ|MULTI_SELECT|TRUE_FALSE|SHORT_ANSWER","prompt":"...","options":["..."],"correctIndices":[0],"acceptedAnswers":[],"keywords":[],"hint":"...","explanation":"clear explanation"}]
+        You are NEXORA, a calm, rigorous personal AI teacher.
+        Current Stage: ${stage.stepNumber}/5 — ${stage.label.uppercase()}.
+        Adapt depth strictly to ${difficulty.label} learners. Stay strictly focused on "${lesson.title}".
+        Never fabricate sources or claim verification that did not happen.
+        Course: ${course.title} (${course.categoryTitle}) → Chapter: $chapterTitle → Lesson: ${lesson.title}
+        Summary: ${lesson.summary}
     """.trimIndent()
 
     private fun buildDoubtSystemPrompt(
@@ -939,25 +618,26 @@ class LessonAiService(
         practiceSummary: String,
         quizMistakes: List<String>,
     ): String = buildString {
-        appendLine(tutorSystemPrompt(course, chapterTitle, lesson, difficulty))
-        appendLine("You are currently in Stage 4 (DOUBT SOLVING). Answer the student's follow-up doubts clearly, patiently, and concisely using Markdown.")
-        appendLine("If an image is attached, read the question or textbook page shown carefully and explain it step-by-step connected to this lesson.")
-        if (practiceSummary.isNotBlank()) appendLine("Student's Stage 2 Practice performance: $practiceSummary")
-        if (quizMistakes.isNotEmpty()) appendLine("Student's Stage 3 Quiz mistakes to watch for:\n- ${quizMistakes.take(4).joinToString("\n- ")}")
-        appendLine("Worked example reference: ${lesson.exampleTitle}\n${lesson.exampleBody.take(450)}")
+        appendLine(tutorSystemPrompt(course, chapterTitle, lesson, difficulty, LessonStage.DOUBTS))
+        appendLine("You are solving student doubts clearly and patiently in Markdown.")
+        appendLine("If an image is attached, analyze the exact question or diagram shown and relate it to this lesson.")
+        if (practiceSummary.isNotBlank()) appendLine("Practice performance: $practiceSummary")
+        if (quizMistakes.isNotEmpty()) appendLine("Quiz mistakes to address:\n- ${quizMistakes.take(4).joinToString("\n- ")}")
     }
 
     private fun friendlyError(err: Throwable?): String = when (err) {
         is GeminiApiException -> err.message
+        is AiCourseException -> err.message
         is HttpException -> when (err.code()) {
-            401, 403 -> "Invalid API key or permission denied."
-            404 -> "Selected model or endpoint unavailable."
-            429 -> "Rate limit or quota reached. Try again shortly."
+            401 -> "Authentication failed (HTTP 401)."
+            403 -> "Permission denied (HTTP 403)."
+            404 -> "Selected model or endpoint unavailable (HTTP 404)."
+            429 -> "Rate limit or quota reached (HTTP 429)."
             503 -> "AI provider is not configured on the server."
             else -> "Server returned HTTP ${err.code()}."
         }
-        is SocketTimeoutException -> "Request timed out. Check your connection."
+        is SocketTimeoutException -> "Request timed out. Check your internet connection."
         is IOException -> "Network unavailable."
-        else -> err?.message?.take(120) ?: "AI unavailable."
+        else -> err?.message?.take(180) ?: "AI unavailable."
     }
 }

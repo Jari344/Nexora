@@ -128,6 +128,30 @@ fun LearnStageView(
     var sectionIndex by remember(lesson.id) {
         mutableIntStateOf((progress?.learnSectionIndex ?: 0).coerceAtLeast(0))
     }
+    var extraAidKind by remember(lesson.id, difficulty) { mutableStateOf<String?>(null) }
+    var extraAidText by remember(lesson.id, difficulty) { mutableStateOf<String?>(null) }
+    var extraAidLoading by remember(lesson.id, difficulty) { mutableStateOf(false) }
+    var extraAidNotice by remember(lesson.id, difficulty) { mutableStateOf<String?>(null) }
+
+    fun loadStudyAid(kind: String, force: Boolean = false) {
+        if (extraAidLoading) return
+        extraAidKind = kind
+        extraAidLoading = true
+        extraAidNotice = null
+        scope.launch {
+            val res = container.lessonAi.generateExtraStudyAid(
+                course = course,
+                chapterTitle = chapterTitle,
+                lesson = lesson,
+                difficulty = difficulty,
+                kind = kind,
+                forceRefresh = force,
+            )
+            extraAidText = res.payload
+            extraAidNotice = res.notice
+            extraAidLoading = false
+        }
+    }
 
     LaunchedEffect(lesson.id, difficulty, refreshNonce) {
         loading = true
@@ -220,9 +244,15 @@ fun LearnStageView(
                                 color = colors.textSecondary,
                             )
                             Text(
-                                text = if (payload?.source == "gemini") "Gemini AI" else if (payload?.source == "backend") "Server AI" else "~${lesson.durationMin} min lesson",
+                                text = when (payload?.source) {
+                                    "gemini" -> "Gemini AI"
+                                    "backend" -> "Server AI"
+                                    "saved" -> "Saved offline"
+                                    "unavailable" -> "Needs AI / Internet"
+                                    else -> "~${lesson.durationMin} min"
+                                },
                                 style = MaterialTheme.typography.labelSmall,
-                                color = if (payload?.source == "curriculum") colors.textTertiary else colors.cyan,
+                                color = if (payload?.source == "unavailable") colors.warning else colors.accentSecondary,
                             )
                         }
                         NexoraProgressBar(
@@ -259,6 +289,24 @@ fun LearnStageView(
                         SkeletonBlock(height = 14.dp, modifier = Modifier.fillMaxWidth(0.75f))
                         Spacer(Modifier.height(16.dp))
                         SkeletonBlock(height = 68.dp)
+                    }
+                } else if (sections.isEmpty()) {
+                    NexoraCard(elevated = true, accentBorder = colors.warning.copy(alpha = 0.45f), padding = 20.dp) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Icon(NexoraIcons.Warning, null, tint = colors.warning, modifier = Modifier.size(22.dp))
+                            Text("Lesson content not generated yet", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            notice ?: "Connect to the internet with a verified Gemini model to generate this lesson.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexoraPrimaryButton("Retry", icon = NexoraIcons.Refresh, modifier = Modifier.weight(1f), onClick = { refreshNonce += 1 })
+                            NexoraSecondaryButton("AI Setup", onClick = onOpenGeminiSettings)
+                        }
                     }
                 } else if (activeSection != null) {
                     // Law jurisdiction banner when relevant on overview
@@ -298,19 +346,74 @@ fun LearnStageView(
 
                         if (activeSection.codeSnippet.isNotBlank()) {
                             Spacer(Modifier.height(14.dp))
-                            Box(
+                            val snippetLines = activeSection.codeSnippet.lines()
+                            var runOutput by remember(activeSection.codeSnippet) { mutableStateOf<String?>(null) }
+                            // Screen 4 nex.png numbered dark code block
+                            Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
+                                    .clip(RoundedCornerShape(14.dp))
                                     .background(colors.codeBg)
-                                    .border(1.dp, colors.border, RoundedCornerShape(10.dp))
+                                    .border(1.dp, colors.border, RoundedCornerShape(14.dp))
                                     .padding(14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
                             ) {
+                                Column {
+                                    snippetLines.indices.forEach { lineIdx ->
+                                        Text(
+                                            text = "${lineIdx + 1}",
+                                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+                                            color = colors.textTertiary,
+                                        )
+                                    }
+                                }
                                 Text(
-                                    text = activeSection.codeSnippet,
+                                    text = com.nexora.learning.core.designsystem.highlightGenericCode(activeSection.codeSnippet),
                                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = Color(0xFFE6EAF2),
+                                    modifier = Modifier.weight(1f),
                                 )
+                            }
+                            if (activeSection.codeSnippet.contains("print(") || activeSection.codeSnippet.contains("def ")) {
+                                Spacer(Modifier.height(10.dp))
+                                // Screen 4 nex.png Try It Yourself outlined orange button card
+                                NexoraCard(elevated = true, padding = 14.dp) {
+                                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Icon(NexoraIcons.Play, null, tint = colors.accent, modifier = Modifier.size(16.dp))
+                                        Text("Try It Yourself", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text("Run the snippet inside the bounded offline Python runner.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                    Spacer(Modifier.height(10.dp))
+                                    NexoraSecondaryButton(
+                                        text = ">_  Run Code",
+                                        accentOutline = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        onClick = {
+                                            val exec = com.nexora.learning.core.engine.SafeCodeEvaluator.runPythonTests(activeSection.codeSnippet, "__script__", emptyList())
+                                            runOutput = if (exec.error != null) "Error: ${exec.error}" else exec.stdout.ifBlank { "(Executed cleanly — no printed output)" }
+                                        },
+                                    )
+                                    if (!runOutput.isNullOrBlank()) {
+                                        Spacer(Modifier.height(8.dp))
+                                        Text(runOutput.orEmpty(), style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = colors.accentSecondary)
+                                    }
+                                }
+                            }
+                        }
+
+                        // Screen 4 nex.png Quick Tip card
+                        val quickTipText = container.curriculum.lessonEntity(lesson.id)?.quickTip.orEmpty()
+                        if (quickTipText.isNotBlank() && activeIdx == 0) {
+                            Spacer(Modifier.height(12.dp))
+                            NexoraCard(elevated = true, accentBorder = colors.accent.copy(alpha = 0.35f), padding = 14.dp) {
+                                Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Icon(NexoraIcons.Lightbulb, null, tint = colors.accentSecondary, modifier = Modifier.size(20.dp))
+                                    Column {
+                                        Text("Quick Tip", style = MaterialTheme.typography.titleMedium, color = colors.accentSecondary)
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(quickTipText, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                                    }
+                                }
                             }
                         }
 
@@ -384,6 +487,65 @@ fun LearnStageView(
                         lesson.diagram?.let { InteractiveDiagramCard(it) }
                         lesson.simulation?.let { InteractiveSimulationCard(it) }
                     }
+
+                    // Quiet contextual AI helpers for extra worked examples or quick revision summary
+                    if (activeSection.kind.uppercase() in setOf("EXAMPLE", "TAKEAWAYS") || isLastSection) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexoraFilterChip(
+                                label = "More examples",
+                                selected = extraAidKind == "EXAMPLES" && extraAidText != null,
+                                onClick = { loadStudyAid("EXAMPLES") },
+                            )
+                            NexoraFilterChip(
+                                label = "Quick summary",
+                                selected = extraAidKind == "SUMMARY" && extraAidText != null,
+                                onClick = { loadStudyAid("SUMMARY") },
+                            )
+                        }
+                        if (extraAidLoading || extraAidText != null) {
+                            NexoraCard(accentBorder = colors.cyan.copy(alpha = 0.35f), padding = 16.dp) {
+                                Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = if (extraAidKind == "SUMMARY") "Generated Summary" else "Extra Worked Examples",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = colors.cyan,
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                        if (!extraAidLoading && extraAidKind != null) {
+                                            Text(
+                                                "Refresh",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = colors.accent,
+                                                modifier = Modifier.clickable { loadStudyAid(extraAidKind!!, force = true) },
+                                            )
+                                        }
+                                        Text(
+                                            "Hide",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = colors.textTertiary,
+                                            modifier = Modifier.clickable { extraAidText = null; extraAidKind = null; extraAidNotice = null },
+                                        )
+                                    }
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                if (extraAidLoading) {
+                                    SkeletonBlock(height = 14.dp)
+                                    Spacer(Modifier.height(6.dp))
+                                    SkeletonBlock(height = 14.dp, modifier = Modifier.fillMaxWidth(0.8f))
+                                } else {
+                                    if (!extraAidNotice.isNullOrBlank()) {
+                                        Text(extraAidNotice.orEmpty(), style = MaterialTheme.typography.labelSmall, color = colors.warning)
+                                        Spacer(Modifier.height(6.dp))
+                                    }
+                                    NexoraMarkdownText(extraAidText.orEmpty(), textColor = colors.textSecondary)
+                                }
+                            }
+                        }
+                    }
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -449,6 +611,7 @@ fun PracticeStageView(
     var refreshNonce by remember { mutableIntStateOf(0) }
 
     var currentIdx by remember(lesson.id, refreshNonce) { mutableIntStateOf(0) }
+    var evaluating by remember { mutableStateOf(false) }
     val results = remember(lesson.id, refreshNonce) { mutableStateMapOf<String, QuizEvalResult>() }
     val selectedOptions = remember(lesson.id, refreshNonce) { mutableStateMapOf<String, Int>() }
     val textAnswers = remember(lesson.id, refreshNonce) { mutableStateMapOf<String, String>() }
@@ -552,6 +715,17 @@ fun PracticeStageView(
                         SkeletonBlock(height = 46.dp)
                         Spacer(Modifier.height(8.dp))
                         SkeletonBlock(height = 46.dp)
+                    }
+                } else if (items.isEmpty()) {
+                    NexoraCard(elevated = true, accentBorder = colors.warning.copy(alpha = 0.45f), padding = 20.dp) {
+                        Text("Practice exercises unavailable", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(notice ?: "Connect to the internet with a verified Gemini model to generate practice exercises.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexoraPrimaryButton("Retry", icon = NexoraIcons.Refresh, modifier = Modifier.weight(1f), onClick = { refreshNonce += 1 })
+                            NexoraSecondaryButton("AI Setup", onClick = onOpenGeminiSettings)
+                        }
                     }
                 } else if (activeItem != null) {
                     val eval = results[activeItem.id]
@@ -657,18 +831,31 @@ fun PracticeStageView(
                             accentBorder = if (eval.correct) colors.success else colors.warning,
                             padding = 16.dp,
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Icon(
-                                    if (eval.correct) NexoraIcons.CheckCircle else NexoraIcons.Info,
-                                    contentDescription = null,
-                                    tint = if (eval.correct) colors.success else colors.warning,
-                                    modifier = Modifier.size(20.dp),
-                                )
-                                Text(
-                                    text = if (eval.correct) "Great work!" else "Let's review why",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = if (eval.correct) colors.success else colors.warning,
-                                )
+                            Row(
+                                Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Icon(
+                                        if (eval.correct) NexoraIcons.CheckCircle else NexoraIcons.Info,
+                                        contentDescription = null,
+                                        tint = if (eval.correct) colors.success else colors.warning,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                    Text(
+                                        text = if (eval.correct) "Great work!" else "Let's review why",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (eval.correct) colors.success else colors.warning,
+                                    )
+                                }
+                                if (activeItem.type.equals("SHORT_ANSWER", ignoreCase = true)) {
+                                    NexoraTag(
+                                        text = if (eval.gradedByAi) "AI Graded" else "Local Rubric",
+                                        color = if (eval.gradedByAi) colors.cyan else colors.textTertiary,
+                                        containerColor = if (eval.gradedByAi) colors.cyanMuted else colors.surfaceElevated,
+                                    )
+                                }
                             }
                             Spacer(Modifier.height(8.dp))
                             NexoraMarkdownText(eval.feedback, textColor = colors.textSecondary)
@@ -711,29 +898,62 @@ fun PracticeStageView(
                         textAnswers[item.id].orEmpty().isNotBlank()
                     }
                     NexoraPrimaryButton(
-                        text = "Check answer",
-                        enabled = canSubmit && !loading,
+                        text = if (evaluating) "Evaluating…" else "Check answer",
+                        enabled = canSubmit && !loading && !evaluating,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val res = LessonQuizGrader.gradePracticeItem(
-                                item = item,
-                                selectedOption = selectedOptions[item.id] ?: -1,
-                                textInput = textAnswers[item.id].orEmpty(),
-                            )
-                            results[item.id] = res
-                            val newAnswered = items.count { it.id in results }
-                            val newCorrect = items.count { results[it.id]?.correct == true }
-                            scope.launch {
-                                container.progress.updatePracticeProgress(course.id, lesson.id, newAnswered, newCorrect, items.size)
-                                container.progress.recordPracticeAttempt(
-                                    questionId = item.id,
-                                    subjectId = course.id,
-                                    questionType = item.type,
-                                    difficulty = item.difficulty,
-                                    correct = res.correct,
-                                    hintsUsed = if (hintsVisible[item.id] == true) 1 else 0,
-                                    userAnswer = if (item.options.isNotEmpty()) item.options.getOrElse(selectedOptions[item.id] ?: -1) { "" } else textAnswers[item.id].orEmpty(),
+                            if (item.type.equals("SHORT_ANSWER", ignoreCase = true)) {
+                                evaluating = true
+                                scope.launch {
+                                    val res = container.lessonAi.evaluateShortAnswer(
+                                        course = course,
+                                        lesson = lesson,
+                                        difficulty = difficulty,
+                                        prompt = item.prompt,
+                                        expectedExplanation = item.explanation,
+                                        keywords = item.keywords,
+                                        acceptedAnswers = item.acceptedAnswers,
+                                        userAnswer = textAnswers[item.id].orEmpty(),
+                                    )
+                                    results[item.id] = res
+                                    evaluating = false
+                                    val newAnswered = items.count { it.id in results }
+                                    val newCorrect = items.count { results[it.id]?.correct == true }
+                                    container.progress.updatePracticeProgress(course.id, lesson.id, newAnswered, newCorrect, items.size)
+                                    container.progress.recordPracticeAttempt(
+                                        questionId = item.id,
+                                        subjectId = course.id,
+                                        questionType = item.type,
+                                        difficulty = item.difficulty,
+                                        correct = res.correct,
+                                        hintsUsed = if (hintsVisible[item.id] == true) 1 else 0,
+                                        userAnswer = textAnswers[item.id].orEmpty(),
+                                    )
+                                    container.aiCourses.recordUserAnswer(course.id, lesson.id, item.id, "PRACTICE", textAnswers[item.id].orEmpty(), res.correct, res.scorePercent, res.feedback)
+                                }
+                            } else {
+                                val res = LessonQuizGrader.gradePracticeItem(
+                                    item = item,
+                                    selectedOption = selectedOptions[item.id] ?: -1,
+                                    textInput = textAnswers[item.id].orEmpty(),
                                 )
+                                results[item.id] = res
+                                val newAnswered = items.count { it.id in results }
+                                val newCorrect = items.count { results[it.id]?.correct == true }
+                                val ansText = if (item.options.isNotEmpty()) item.options.getOrElse(selectedOptions[item.id] ?: -1) { "" } else textAnswers[item.id].orEmpty()
+                                scope.launch {
+                                    container.progress.updatePracticeProgress(course.id, lesson.id, newAnswered, newCorrect, items.size)
+                                    container.progress.recordPracticeAttempt(
+                                        questionId = item.id,
+                                        subjectId = course.id,
+                                        questionType = item.type,
+                                        difficulty = item.difficulty,
+                                        correct = res.correct,
+                                        hintsUsed = if (hintsVisible[item.id] == true) 1 else 0,
+                                        userAnswer = ansText,
+                                    )
+                                    container.aiCourses.recordUserAnswer(course.id, lesson.id, item.id, "PRACTICE", ansText, res.correct, res.scorePercent, res.feedback)
+                                }
                             }
                         },
                     )
@@ -996,6 +1216,17 @@ fun QuestionsStageView(
                         Spacer(Modifier.height(8.dp))
                         SkeletonBlock(height = 48.dp)
                     }
+                } else if (questions.isEmpty()) {
+                    NexoraCard(elevated = true, accentBorder = colors.warning.copy(alpha = 0.45f), padding = 20.dp) {
+                        Text("Assessment questions unavailable", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Text(notice ?: "Connect to the internet with a verified Gemini model to generate lesson questions.", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                        Spacer(Modifier.height(12.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            NexoraPrimaryButton("Retry", icon = NexoraIcons.Refresh, modifier = Modifier.weight(1f), onClick = { refreshNonce += 1 })
+                            NexoraSecondaryButton("AI Setup", onClick = onOpenGeminiSettings)
+                        }
+                    }
                 } else if (activeQ != null) {
                     val eval = evalMap[activeQ.id]
                     val picked = selectedMap[activeQ.id] ?: emptySet()
@@ -1215,6 +1446,7 @@ fun QuestionsStageView(
                                         hintsUsed = 0,
                                         userAnswer = textMap[q.id].orEmpty(),
                                     )
+                                    container.aiCourses.recordUserAnswer(course.id, lesson.id, q.id, "QUESTION", textMap[q.id].orEmpty(), res.correct, res.scorePercent, res.feedback)
                                 }
                             } else {
                                 val res = LessonQuizGrader.gradeQuizItem(
@@ -1223,6 +1455,7 @@ fun QuestionsStageView(
                                     textInput = "",
                                 )
                                 evalMap[q.id] = res
+                                val ansStr = selectedMap[q.id].orEmpty().sorted().mapNotNull { q.options.getOrNull(it) }.joinToString(", ")
                                 scope.launch {
                                     container.progress.recordPracticeAttempt(
                                         questionId = q.id,
@@ -1231,8 +1464,9 @@ fun QuestionsStageView(
                                         difficulty = difficulty.label,
                                         correct = res.correct,
                                         hintsUsed = 0,
-                                        userAnswer = selectedMap[q.id].orEmpty().sorted().mapNotNull { q.options.getOrNull(it) }.joinToString(", "),
+                                        userAnswer = ansStr,
                                     )
+                                    container.aiCourses.recordUserAnswer(course.id, lesson.id, q.id, "QUESTION", ansStr, res.correct, res.scorePercent, res.feedback)
                                 }
                             }
                         },
@@ -1352,7 +1586,7 @@ fun DoubtsStageView(
                 imageMimeType = img?.mimeType,
                 attachmentLabel = img?.displayName,
             )
-            if (outcome.source != "none") {
+            if (outcome.source != "none" && outcome.source != "error") {
                 container.progress.incrementDoubtCount(course.id, lesson.id)
             }
             notice = outcome.notice
@@ -1396,7 +1630,7 @@ fun DoubtsStageView(
                     text = when (aiMode) {
                         AiConnectionMode.DIRECT_BYOK -> "Gemini AI · Context linked · Vision ready"
                         AiConnectionMode.SERVER_GATEWAY -> "Server Gateway · Context linked"
-                        AiConnectionMode.UNCONFIGURED -> "Local Coach · Tap to add Gemini key"
+                        AiConnectionMode.UNCONFIGURED -> "API not configured · Tap to setup"
                     },
                     style = MaterialTheme.typography.labelSmall,
                     color = if (aiMode == AiConnectionMode.UNCONFIGURED) colors.warning else colors.cyan,

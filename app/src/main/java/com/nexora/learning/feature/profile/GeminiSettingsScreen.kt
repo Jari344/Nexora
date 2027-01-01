@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -36,6 +35,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -56,9 +56,14 @@ import com.nexora.learning.core.designsystem.NexoraTopBar
 import com.nexora.learning.core.network.GeminiApiClient
 import com.nexora.learning.core.security.CredentialFormat
 import kotlinx.coroutines.launch
+import kotlinx.serialization.json.Json
 
 private enum class StatusTone { NEUTRAL, SUCCESS, ERROR, INFO }
 
+/**
+ * Screen 11 — AI Configuration with LIVE Gemini model discovery & probe verification.
+ * Never displays fake success statuses or blindly hardcoded deprecated models.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun GeminiSettingsScreen(
@@ -68,276 +73,214 @@ fun GeminiSettingsScreen(
     val colors = NexoraTheme.colors
     val scope = rememberCoroutineScope()
     val prefs by container.preferences.preferences.collectAsStateWithLifecycle(UserPreferences())
+    val modelCfg by container.aiCourses.observeModelConfig().collectAsStateWithLifecycle(null)
+    val isOnline by container.networkMonitor.observeOnline().collectAsStateWithLifecycle(container.networkMonitor.isOnline())
 
     var selectedMode by remember(prefs.geminiConnectionMode) {
-        mutableStateOf(
-            when (prefs.geminiConnectionMode) {
-                "gateway" -> "gateway"
-                else -> "direct"
-            },
-        )
+        mutableStateOf(if (prefs.geminiConnectionMode == "gateway") "gateway" else "direct")
     }
 
-    // Direct BYOK state (actual key is loaded securely from Android Keystore only when needed)
     var savedMaskedPreview by remember { mutableStateOf(container.secureCredentials.getMaskedGeminiKeyPreview()) }
     var keyInput by remember { mutableStateOf("") }
     var showKeyText by remember { mutableStateOf(false) }
-    var modelInput by remember(prefs.geminiModel) { mutableStateOf(prefs.geminiModel) }
     var showRemoveConfirm by remember { mutableStateOf(false) }
 
-    // Server Gateway state
+    // Private Backend Proxy state
     var backendUrl by remember(prefs.aiBackendUrl) { mutableStateOf(prefs.aiBackendUrl) }
+    var savedTokenPreview by remember { mutableStateOf(container.secureCredentials.getMaskedBackendAppTokenPreview()) }
+    var tokenInput by remember { mutableStateOf("") }
+    var showTokenText by remember { mutableStateOf(false) }
 
-    // Shared connection status banner
-    var testing by remember { mutableStateOf(false) }
+    var discovering by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusTone by remember { mutableStateOf(StatusTone.NEUTRAL) }
+    var probeDetails by remember { mutableStateOf<List<String>>(emptyList()) }
 
+    val json = remember { Json { ignoreUnknownKeys = true } }
+    val verifiedModels = remember(modelCfg?.verifiedModelsJson) {
+        runCatching { json.decodeFromString<List<String>>(modelCfg?.verifiedModelsJson.orEmpty()) }.getOrDefault(emptyList())
+    }
     val hasSavedKey = !savedMaskedPreview.isNullOrBlank()
     val hasGatewayUrl = backendUrl.trim().isNotEmpty()
+    val isVerified = modelCfg?.lastStatus == "VERIFIED" && !modelCfg?.fastModel.isNullOrBlank()
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
+        modifier = Modifier.fillMaxSize().background(colors.background),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         NexoraTopBar(
-            title = "Google Gemini API",
-            subtitle = "Secure key & connection settings",
+            title = "AI Configuration",
+            subtitle = "Gemini key, model discovery & proxy",
             onBack = onBack,
         )
 
         LazyColumn(
-            modifier = Modifier
-                .widthIn(max = 720.dp)
-                .fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.widthIn(max = 760.dp).fillMaxSize(),
+            contentPadding = PaddingValues(horizontal = 18.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
-            // Current Connection Status Overview
-            item(key = "status_overview") {
-                val activeLabel = when {
-                    selectedMode == "direct" && hasSavedKey -> "Direct Gemini Key Configured"
-                    selectedMode == "gateway" && hasGatewayUrl -> "Server Gateway Configured"
-                    else -> "Not Configured · Offline Curriculum"
-                }
-                val activeColor = when {
-                    (selectedMode == "direct" && hasSavedKey) || (selectedMode == "gateway" && hasGatewayUrl) -> colors.success
+            // Honest Real-Time Status Card
+            item(key = "status_card") {
+                val statusCol = when {
+                    isVerified -> colors.success
+                    modelCfg?.lastStatus != null && modelCfg?.lastStatus != "UNCONFIGURED" -> colors.error
                     else -> colors.warning
                 }
-                NexoraCard(accentBorder = activeColor.copy(alpha = 0.4f)) {
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text("CONNECTION STATUS", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                NexoraCard(elevated = true, accentBorder = statusCol.copy(alpha = 0.45f)) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text("VERIFICATION STATUS", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
                             Spacer(Modifier.height(3.dp))
-                            Text(activeLabel, style = MaterialTheme.typography.titleMedium, color = colors.textPrimary, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = if (selectedMode == "direct") {
-                                    "Model: ${GeminiApiClient.normalizeModel(modelInput)}" + (if (hasSavedKey) " · Stored securely ($savedMaskedPreview)" else "")
-                                } else {
-                                    if (hasGatewayUrl) "Gateway: ${backendUrl.trim()}" else "No server URL configured"
+                                text = when {
+                                    isVerified -> "Verified & Ready"
+                                    modelCfg?.lastStatus != null && modelCfg?.lastStatus != "UNCONFIGURED" -> "Error: ${modelCfg?.lastStatus?.replace('_', ' ')}"
+                                    hasSavedKey || hasGatewayUrl -> "Saved — Not Verified Yet"
+                                    else -> "Not Configured"
+                                },
+                                style = MaterialTheme.typography.titleLarge,
+                                color = Color.White,
+                            )
+                            Spacer(Modifier.height(3.dp))
+                            Text(
+                                text = when {
+                                    isVerified -> "Fast: ${modelCfg!!.fastModel} · Strong: ${modelCfg!!.strongModel.ifBlank { modelCfg!!.fastModel }}"
+                                    !modelCfg?.lastError.isNullOrBlank() -> modelCfg!!.lastError
+                                    !isOnline -> "Offline — internet required to discover models."
+                                    else -> "Tap Discover & Verify Models to probe your API key."
                                 },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = colors.textSecondary,
                             )
                         }
                         Icon(
-                            if (activeColor == colors.success) NexoraIcons.CheckCircle else NexoraIcons.Key,
+                            when {
+                                isVerified -> NexoraIcons.CheckCircle
+                                statusCol == colors.error -> NexoraIcons.Warning
+                                else -> NexoraIcons.Key
+                            },
                             contentDescription = null,
-                            tint = activeColor,
-                            modifier = Modifier.size(24.dp),
+                            tint = statusCol,
+                            modifier = Modifier.size(26.dp),
                         )
+                    }
+                    if (verifiedModels.isNotEmpty()) {
+                        Spacer(Modifier.height(10.dp))
+                        NexoraDivider()
+                        Spacer(Modifier.height(8.dp))
+                        Text("Verified working models (tap to set primary):", style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            verifiedModels.forEach { mdl ->
+                                NexoraFilterChip(
+                                    label = mdl,
+                                    selected = prefs.geminiModel == mdl,
+                                    onClick = {
+                                        scope.launch {
+                                            container.preferences.setGeminiSettings(selectedMode, mdl)
+                                            statusTone = StatusTone.INFO
+                                            statusMessage = "Primary lesson model set to $mdl."
+                                        }
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
             }
 
             // Connection Mode Picker
             item(key = "mode_picker") {
-                NexoraCard {
-                    Text("Connection architecture", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        "Choose how NEXORA connects to Google Gemini. Never hardcode API keys into source code or Git.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.textSecondary,
-                    )
-                    Spacer(Modifier.height(10.dp))
+                NexoraCard(elevated = true) {
+                    Text("Connection mode", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Spacer(Modifier.height(6.dp))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        NexoraFilterChip(
-                            label = "Direct API Key (BYOK)",
-                            selected = selectedMode == "direct",
-                            onClick = {
-                                selectedMode = "direct"
-                                statusMessage = null
-                                scope.launch { container.preferences.setGeminiSettings("direct", GeminiApiClient.normalizeModel(modelInput)) }
-                            },
-                        )
-                        NexoraFilterChip(
-                            label = "Server Gateway",
-                            selected = selectedMode == "gateway",
-                            onClick = {
-                                selectedMode = "gateway"
-                                statusMessage = null
-                                scope.launch { container.preferences.setGeminiSettings("gateway", GeminiApiClient.normalizeModel(modelInput)) }
-                            },
-                        )
+                        NexoraFilterChip("Direct Gemini Key", selectedMode == "direct", { selectedMode = "direct"; statusMessage = null })
+                        NexoraFilterChip("Private Backend Proxy", selectedMode == "gateway", { selectedMode = "gateway"; statusMessage = null })
                     }
                 }
             }
 
             if (selectedMode == "direct") {
-                item(key = "direct_key_card") {
-                    NexoraCard {
-                        Text(
-                            if (hasSavedKey) "Replace Google Gemini API Key" else "Enter Google Gemini API Key",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = colors.textPrimary,
-                        )
+                item(key = "direct_card") {
+                    NexoraCard(elevated = true) {
+                        Text(if (hasSavedKey) "Update Google Gemini API Key" else "Enter Google Gemini API Key", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Encrypted on this device with Android Keystore (AES-256-GCM) inside private no-backup storage. Sent exclusively in the x-goog-api-key HTTPS header — never in URLs, logs, or exports.",
+                            "Encrypted locally using Android Keystore (AES-256-GCM) inside private no-backup storage. Sent only in the x-goog-api-key HTTPS header — never in URLs or logs.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )
                         Spacer(Modifier.height(12.dp))
-
                         OutlinedTextField(
                             value = keyInput,
                             onValueChange = { keyInput = it; statusMessage = null },
-                            label = { Text(if (hasSavedKey) "New API key (leave blank to keep current)" else "Google Gemini API key") },
+                            label = { Text(if (hasSavedKey) "New API key (blank keeps current)" else "Google Gemini API key") },
                             placeholder = { Text("Paste key from Google AI Studio…", color = colors.textTertiary) },
                             singleLine = true,
                             visualTransformation = if (showKeyText) VisualTransformation.None else PasswordVisualTransformation(),
                             trailingIcon = {
                                 Icon(
-                                    imageVector = if (showKeyText) NexoraIcons.EyeOff else NexoraIcons.Eye,
-                                    contentDescription = if (showKeyText) "Hide API key" else "Show API key",
+                                    if (showKeyText) NexoraIcons.EyeOff else NexoraIcons.Eye,
+                                    contentDescription = if (showKeyText) "Hide key" else "Show key",
                                     tint = colors.textSecondary,
-                                    modifier = Modifier
-                                        .size(22.dp)
-                                        .clickable { showKeyText = !showKeyText },
+                                    modifier = Modifier.size(22.dp).clickable { showKeyText = !showKeyText },
                                 )
                             },
                             textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.surfaceInset,
-                                unfocusedContainerColor = colors.surfaceInset,
-                                focusedBorderColor = colors.accent,
-                                unfocusedBorderColor = colors.border,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary,
-                            ),
+                            colors = fieldColors(),
                         )
-
                         Spacer(Modifier.height(14.dp))
-                        Text("Gemini Model", style = MaterialTheme.typography.labelLarge, color = colors.textPrimary)
-                        Spacer(Modifier.height(8.dp))
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            GeminiApiClient.SUGGESTED_MODELS.forEach { mdl ->
-                                NexoraFilterChip(
-                                    label = mdl,
-                                    selected = modelInput.trim() == mdl,
-                                    onClick = {
-                                        modelInput = mdl
-                                        scope.launch { container.preferences.setGeminiSettings("direct", mdl) }
-                                    },
-                                )
-                            }
-                        }
-                        Spacer(Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = modelInput,
-                            onValueChange = { modelInput = it.take(64) },
-                            label = { Text("Model ID") },
-                            singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.surfaceInset,
-                                unfocusedContainerColor = colors.surfaceInset,
-                                focusedBorderColor = colors.accent,
-                                unfocusedBorderColor = colors.border,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary,
-                            ),
-                        )
-
-                        Spacer(Modifier.height(16.dp))
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             NexoraPrimaryButton(
-                                text = if (hasSavedKey && keyInput.isBlank()) "Save Model" else "Save Key",
-                                icon = NexoraIcons.Lock,
+                                text = if (discovering) "Discovering…" else "Save & Discover",
+                                icon = NexoraIcons.Spark,
+                                enabled = !discovering && (keyInput.isNotBlank() || hasSavedKey),
                                 modifier = Modifier.weight(1f),
                                 onClick = {
-                                    val normalizedModel = GeminiApiClient.normalizeModel(modelInput)
-                                    modelInput = normalizedModel
-                                    if (keyInput.isNotBlank()) {
-                                        val err = CredentialFormat.validateGeminiKey(keyInput)
+                                    statusMessage = null
+                                    probeDetails = emptyList()
+                                    val incoming = keyInput.trim()
+                                    if (incoming.isNotEmpty()) {
+                                        val err = CredentialFormat.validateGeminiKey(incoming)
                                         if (err != null) {
                                             statusTone = StatusTone.ERROR
                                             statusMessage = err
                                             return@NexoraPrimaryButton
                                         }
-                                        val saved = container.secureCredentials.saveGeminiApiKey(keyInput)
-                                        if (saved.isSuccess) {
-                                            savedMaskedPreview = container.secureCredentials.getMaskedGeminiKeyPreview()
-                                            keyInput = ""
-                                            showKeyText = false
-                                            scope.launch { container.preferences.setGeminiSettings("direct", normalizedModel) }
-                                            statusTone = StatusTone.SUCCESS
-                                            statusMessage = "Key encrypted & saved securely ($savedMaskedPreview). Tap Test Connection to verify."
-                                        } else {
+                                        val saved = if (hasSavedKey) container.secureCredentials.replaceGeminiApiKey(incoming)
+                                        else container.secureCredentials.saveGeminiApiKey(incoming)
+                                        if (saved.isFailure) {
                                             statusTone = StatusTone.ERROR
-                                            statusMessage = saved.exceptionOrNull()?.message ?: "Failed to store key securely."
+                                            statusMessage = saved.exceptionOrNull()?.message ?: "Unable to save key."
+                                            return@NexoraPrimaryButton
                                         }
-                                    } else {
-                                        scope.launch { container.preferences.setGeminiSettings("direct", normalizedModel) }
-                                        statusTone = StatusTone.INFO
-                                        statusMessage = "Model updated to $normalizedModel."
+                                        savedMaskedPreview = container.secureCredentials.getMaskedGeminiKeyPreview()
+                                        keyInput = ""
+                                        showKeyText = false
                                     }
-                                },
-                            )
-                            NexoraSecondaryButton(
-                                text = if (testing) "Testing…" else "Test Connection",
-                                enabled = !testing && (keyInput.isNotBlank() || hasSavedKey),
-                                onClick = {
-                                    testing = true
-                                    statusMessage = null
-                                    val model = GeminiApiClient.normalizeModel(modelInput)
-                                    val overrideKey = keyInput.takeIf { it.isNotBlank() }
+                                    discovering = true
                                     scope.launch {
-                                        val res = container.lessonAi.testDirectGemini(overrideKey, model)
+                                        val res = container.aiCourses.discoverAndVerifyDirect()
+                                        discovering = false
                                         statusTone = if (res.ok) StatusTone.SUCCESS else StatusTone.ERROR
                                         statusMessage = res.message
-                                        testing = false
+                                        probeDetails = res.probeFailures.map { "${it.modelId}: ${it.errorKind.label} — ${it.message}" }
                                     }
                                 },
                             )
                         }
-
                         if (hasSavedKey) {
                             Spacer(Modifier.height(10.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("Saved: $savedMaskedPreview", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace), color = colors.textTertiary)
                                 Text(
-                                    text = "Saved: $savedMaskedPreview",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
-                                    color = colors.textTertiary,
-                                )
-                                Text(
-                                    text = "Remove key",
+                                    "Remove key",
                                     style = MaterialTheme.typography.labelLarge,
                                     color = colors.error,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { showRemoveConfirm = true }
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.clip(RoundedCornerShape(6.dp)).clickable { showRemoveConfirm = true }.padding(horizontal = 8.dp, vertical = 4.dp),
                                 )
                             }
                         }
@@ -345,11 +288,11 @@ fun GeminiSettingsScreen(
                 }
             } else {
                 item(key = "gateway_card") {
-                    NexoraCard {
-                        Text("NEXORA Server Gateway (Recommended for Shared/Prod)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    NexoraCard(elevated = true) {
+                        Text("Private Backend API Proxy (Recommended)", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            "Keep GEMINI_API_KEY / AI_API_KEY strictly on your self-hosted backend server (zero keys stored on Android). Remote servers require https://.",
+                            "Store AI_API_KEY strictly on your backend server (zero keys in the Android APK). Remote servers require https://.",
                             style = MaterialTheme.typography.bodySmall,
                             color = colors.textSecondary,
                         )
@@ -357,124 +300,118 @@ fun GeminiSettingsScreen(
                         OutlinedTextField(
                             value = backendUrl,
                             onValueChange = { backendUrl = it; statusMessage = null },
-                            placeholder = { Text("https://api.example.com or http://10.0.2.2:8787", color = colors.textTertiary) },
+                            label = { Text("Backend proxy URL") },
+                            placeholder = { Text("https://api.yourdomain.com or http://10.0.2.2:8787", color = colors.textTertiary) },
                             singleLine = true,
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.fillMaxWidth(),
-                            colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = colors.surfaceInset,
-                                unfocusedContainerColor = colors.surfaceInset,
-                                focusedBorderColor = colors.accent,
-                                unfocusedBorderColor = colors.border,
-                                focusedTextColor = colors.textPrimary,
-                                unfocusedTextColor = colors.textPrimary,
-                            ),
+                            colors = fieldColors(),
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            NexoraPrimaryButton(
-                                text = "Save URL",
-                                modifier = Modifier.weight(1f),
-                                onClick = {
-                                    scope.launch {
-                                        container.preferences.setAiConfig(backendUrl)
-                                        container.preferences.setGeminiSettings("gateway", GeminiApiClient.normalizeModel(modelInput))
-                                        statusTone = StatusTone.INFO
-                                        statusMessage = if (backendUrl.isBlank()) "Gateway URL cleared." else "Gateway URL saved."
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedTextField(
+                            value = tokenInput,
+                            onValueChange = { tokenInput = it },
+                            label = { Text("App Auth Token (optional NEXORA_APP_TOKEN)") },
+                            placeholder = { Text(savedTokenPreview ?: "Optional X-Nexora-Token", color = colors.textTertiary) },
+                            singleLine = true,
+                            visualTransformation = if (showTokenText) VisualTransformation.None else PasswordVisualTransformation(),
+                            trailingIcon = {
+                                Icon(
+                                    if (showTokenText) NexoraIcons.EyeOff else NexoraIcons.Eye,
+                                    null,
+                                    tint = colors.textSecondary,
+                                    modifier = Modifier.size(20.dp).clickable { showTokenText = !showTokenText },
+                                )
+                            },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = fieldColors(),
+                        )
+                        Spacer(Modifier.height(14.dp))
+                        NexoraPrimaryButton(
+                            text = if (discovering) "Testing Proxy…" else "Save & Verify Proxy",
+                            enabled = !discovering && backendUrl.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                            onClick = {
+                                statusMessage = null
+                                probeDetails = emptyList()
+                                val cleanedToken = tokenInput.trim()
+                                if (cleanedToken.isNotEmpty()) {
+                                    container.secureCredentials.saveBackendAppToken(cleanedToken).onSuccess {
+                                        savedTokenPreview = container.secureCredentials.getMaskedBackendAppTokenPreview()
+                                        tokenInput = ""
+                                    }.onFailure {
+                                        statusTone = StatusTone.ERROR
+                                        statusMessage = it.message
+                                        return@NexoraPrimaryButton
                                     }
-                                },
-                            )
-                            NexoraSecondaryButton(
-                                text = if (testing) "Testing…" else "Test Connection",
-                                enabled = !testing && backendUrl.isNotBlank(),
-                                onClick = {
-                                    testing = true
-                                    statusMessage = null
-                                    scope.launch {
-                                        val res = container.lessonAi.testServerGateway(backendUrl)
-                                        statusTone = if (res.ok) StatusTone.SUCCESS else StatusTone.ERROR
-                                        statusMessage = res.message
-                                        testing = false
-                                    }
-                                },
-                            )
-                        }
-                        if (hasGatewayUrl) {
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = "Remove gateway URL",
-                                style = MaterialTheme.typography.labelLarge,
-                                color = colors.error,
-                                modifier = Modifier
-                                    .clickable {
-                                        backendUrl = ""
-                                        scope.launch {
-                                            container.preferences.setAiConfig("")
-                                            statusTone = StatusTone.INFO
-                                            statusMessage = "Gateway URL removed."
-                                        }
-                                    }
-                                    .padding(vertical = 4.dp),
-                            )
-                        }
+                                }
+                                discovering = true
+                                scope.launch {
+                                    container.preferences.setAiConfig(backendUrl)
+                                    val res = container.aiCourses.discoverAndVerifyGateway(backendUrl)
+                                    discovering = false
+                                    statusTone = if (res.ok) StatusTone.SUCCESS else StatusTone.ERROR
+                                    statusMessage = res.message
+                                }
+                            },
+                        )
                     }
                 }
             }
 
-            if (testing || statusMessage != null) {
-                item(key = "test_feedback") {
-                    val accent = when (statusTone) {
+            if (discovering || statusMessage != null) {
+                item(key = "feedback") {
+                    val col = when (statusTone) {
                         StatusTone.SUCCESS -> colors.success
                         StatusTone.ERROR -> colors.error
-                        StatusTone.INFO -> colors.cyan
+                        StatusTone.INFO -> colors.accentSecondary
                         StatusTone.NEUTRAL -> colors.border
                     }
-                    NexoraCard(accentBorder = accent.copy(alpha = 0.5f), padding = 14.dp) {
+                    NexoraCard(elevated = true, accentBorder = col.copy(alpha = 0.5f), padding = 14.dp) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            if (testing) {
-                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp, color = colors.accent)
-                                Text("Checking connection to Google Gemini…", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
+                            if (discovering) {
+                                CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp, color = colors.accent)
+                                Text("Listing Gemini models & running live generation probe…", style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
                             } else {
-                                Icon(
-                                    when (statusTone) {
-                                        StatusTone.SUCCESS -> NexoraIcons.CheckCircle
-                                        StatusTone.ERROR -> NexoraIcons.Warning
-                                        else -> NexoraIcons.Info
-                                    },
-                                    contentDescription = null,
-                                    tint = accent,
-                                    modifier = Modifier.size(18.dp),
-                                )
-                                Text(statusMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary)
+                                Icon(if (statusTone == StatusTone.SUCCESS) NexoraIcons.CheckCircle else NexoraIcons.Warning, null, tint = col, modifier = Modifier.size(20.dp))
+                                Text(statusMessage.orEmpty(), style = MaterialTheme.typography.bodySmall, color = colors.textPrimary, modifier = Modifier.weight(1f))
                             }
+                        }
+                        if (probeDetails.isNotEmpty()) {
+                            Spacer(Modifier.height(8.dp))
+                            NexoraDivider()
+                            Spacer(Modifier.height(6.dp))
+                            probeDetails.forEach { d ->
+                                Text("• $d", style = MaterialTheme.typography.labelSmall, color = colors.textSecondary)
+                            }
+                        }
+                        if (statusTone == StatusTone.ERROR && !discovering) {
+                            Spacer(Modifier.height(10.dp))
+                            NexoraSecondaryButton("Retry Discovery", icon = NexoraIcons.Refresh, onClick = {
+                                discovering = true
+                                scope.launch {
+                                    val res = if (selectedMode == "direct") container.aiCourses.discoverAndVerifyDirect()
+                                    else container.aiCourses.discoverAndVerifyGateway(backendUrl)
+                                    discovering = false
+                                    statusTone = if (res.ok) StatusTone.SUCCESS else StatusTone.ERROR
+                                    statusMessage = res.message
+                                    probeDetails = res.probeFailures.map { "${it.modelId}: ${it.errorKind.label} — ${it.message}" }
+                                }
+                            })
                         }
                     }
                 }
             }
 
-            item(key = "security_notes") {
-                NexoraCard {
-                    Text("Security & Privacy Guarantees", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    listOf(
-                        "No API keys are hardcoded in source code, APKs, assets, or Git.",
-                        "Direct keys are encrypted with AES-256-GCM via Android Keystore inside no-backup storage.",
-                        "Requests use the x-goog-api-key HTTP header — never query-string URLs or logs.",
-                        "Generated lesson content is cached locally in SQLite to prevent duplicate API calls.",
-                    ).forEach { note ->
-                        Row(modifier = Modifier.padding(vertical = 3.dp)) {
-                            Icon(NexoraIcons.Shield, null, tint = colors.success, modifier = Modifier.size(15.dp).padding(top = 2.dp))
-                            Spacer(Modifier.size(8.dp))
-                            Text(note, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                        }
-                    }
-                    Spacer(Modifier.height(10.dp))
-                    NexoraDivider()
-                    Spacer(Modifier.height(8.dp))
+            item(key = "hint_candidates") {
+                NexoraCard(elevated = true) {
+                    Text("Automatic Model Discovery", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
+                    Spacer(Modifier.height(4.dp))
                     Text(
-                        "What Gemini powers in NEXORA: difficulty-adapted Learn explanations, progressive Practice exercises, multi-format Questions, contextual Doubt Solving (including textbook photos), short-answer evaluation, and personalized mistake explanations.",
+                        "NEXORA never blindly trusts hardcoded model names. It calls GET /v1beta/models with your key, filters generateContent-capable models, tests candidates with a real generation request, and picks a fast model for lessons + a stronger model for complex doubts. Investigated hints (${GeminiApiClient.CANDIDATE_MODEL_HINTS.joinToString(", ")}) are only selected if actually available and verified.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = colors.textTertiary,
+                        color = colors.textSecondary,
                     )
                 }
             }
@@ -485,22 +422,20 @@ fun GeminiSettingsScreen(
     if (showRemoveConfirm) {
         AlertDialog(
             onDismissRequest = { showRemoveConfirm = false },
-            containerColor = colors.surface,
+            containerColor = colors.surfaceElevated,
             title = { Text("Remove Gemini API key?", color = colors.textPrimary) },
-            text = {
-                Text(
-                    "Your encrypted key will be securely wiped from this device. NEXORA will continue working with built-in offline curriculum content.",
-                    color = colors.textSecondary,
-                )
-            },
+            text = { Text("Your encrypted key and saved model verification will be wiped from this device. Already-generated courses remain readable offline.", color = colors.textSecondary) },
             confirmButton = {
                 TextButton(onClick = {
-                    container.secureCredentials.clearGeminiApiKey()
-                    savedMaskedPreview = null
-                    keyInput = ""
-                    showRemoveConfirm = false
-                    statusTone = StatusTone.INFO
-                    statusMessage = "API key removed. Built-in curriculum mode is active."
+                    scope.launch {
+                        container.secureCredentials.clearGeminiApiKey()
+                        container.aiCourses.clearModelConfig()
+                        savedMaskedPreview = null
+                        keyInput = ""
+                        showRemoveConfirm = false
+                        statusTone = StatusTone.INFO
+                        statusMessage = "API key removed."
+                    }
                 }) { Text("Remove", color = colors.error) }
             },
             dismissButton = {
@@ -509,3 +444,13 @@ fun GeminiSettingsScreen(
         )
     }
 }
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedContainerColor = NexoraTheme.colors.surfaceInset,
+    unfocusedContainerColor = NexoraTheme.colors.surfaceInset,
+    focusedBorderColor = NexoraTheme.colors.accent,
+    unfocusedBorderColor = NexoraTheme.colors.border,
+    focusedTextColor = Color.White,
+    unfocusedTextColor = Color.White,
+)

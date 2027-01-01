@@ -217,21 +217,11 @@ fun DocumentsScreen(
                             onClick = {
                                 analyzing = true
                                 scope.launch {
-                                    val url = container.preferences.preferences.first().aiBackendUrl
-                                    val api = if (url.isNotBlank()) ApiClientFactory.getApi(url) else null
-                                    val reply = if (api != null) {
-                                        runCatching {
-                                            api.analyzeDocument(DocumentAnalyzeRequest(doc.title, doc.extractedText, question)).analysis
-                                        }.getOrElse { err ->
-                                            "**[Backend Error]** ${err.message ?: "Unable to reach AI backend."}\n\n**[From Document]** First excerpt:\n${doc.extractedText.take(400)}"
-                                        }
-                                    } else {
-                                        "**[From Document]** Local keyword match (no AI backend configured):\n" +
-                                            doc.extractedText.split(Regex("(?<=[.!?])\\s+")).filter { s ->
-                                                question.lowercase().split(" ").any { w -> w.length > 3 && s.lowercase().contains(w) }
-                                            }.take(3).joinToString("\n• ", prefix = "• ").ifBlank { doc.extractedText.take(350) } +
-                                            "\n\n**[AI Explanation]** Connect your NEXORA backend (with `AI_API_KEY`) in Settings for full source-grounded summaries and quiz generation."
-                                    }
+                                    val reply = container.tutor.analyzeDocument(
+                                        title = doc.title,
+                                        extractedText = doc.extractedText,
+                                        question = question,
+                                    )
                                     val updated = doc.copy(analysisSummary = reply)
                                     dao.upsertDocument(updated)
                                     selectedDoc = updated

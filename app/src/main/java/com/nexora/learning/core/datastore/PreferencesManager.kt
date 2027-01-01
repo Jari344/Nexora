@@ -30,7 +30,11 @@ data class UserPreferences(
     val aiProviderHint: String = "auto",
     // Non-secret Gemini config metadata (API key itself lives strictly in Android Keystore file!)
     val geminiConnectionMode: String = "auto", // "auto", "direct", "gateway"
-    val geminiModel: String = "gemini-2.0-flash",
+    val geminiModel: String = "",
+    val geminiStrongModel: String = "",
+    val geminiVerifiedModelsCsv: String = "",
+    val geminiVerifiedAtMs: Long = 0L,
+    val signedInAccountId: String = "",
     val preferredDifficulty: String = "Beginner",
     val defaultTutorMode: String = "learning_tutor",
     val defaultEli5: Boolean = false,
@@ -60,6 +64,10 @@ class PreferencesManager(private val context: Context) {
         val AI_PROVIDER_HINT = stringPreferencesKey("ai_provider_hint")
         val GEMINI_CONNECTION_MODE = stringPreferencesKey("gemini_connection_mode")
         val GEMINI_MODEL = stringPreferencesKey("gemini_model")
+        val GEMINI_STRONG_MODEL = stringPreferencesKey("gemini_strong_model")
+        val GEMINI_VERIFIED_MODELS = stringPreferencesKey("gemini_verified_models")
+        val GEMINI_VERIFIED_AT_MS = stringPreferencesKey("gemini_verified_at_ms")
+        val SIGNED_IN_ACCOUNT_ID = stringPreferencesKey("signed_in_account_id")
         val PREFERRED_DIFFICULTY = stringPreferencesKey("preferred_difficulty")
         val DEFAULT_TUTOR_MODE = stringPreferencesKey("default_tutor_mode")
         val DEFAULT_ELI5 = booleanPreferencesKey("default_eli5")
@@ -89,7 +97,11 @@ class PreferencesManager(private val context: Context) {
             aiBackendUrl = p[Keys.AI_BACKEND_URL] ?: BuildConfig.DEFAULT_API_BASE_URL,
             aiProviderHint = p[Keys.AI_PROVIDER_HINT] ?: "auto",
             geminiConnectionMode = p[Keys.GEMINI_CONNECTION_MODE] ?: "auto",
-            geminiModel = p[Keys.GEMINI_MODEL] ?: "gemini-2.0-flash",
+            geminiModel = p[Keys.GEMINI_MODEL] ?: "",
+            geminiStrongModel = p[Keys.GEMINI_STRONG_MODEL] ?: "",
+            geminiVerifiedModelsCsv = p[Keys.GEMINI_VERIFIED_MODELS] ?: "",
+            geminiVerifiedAtMs = p[Keys.GEMINI_VERIFIED_AT_MS]?.toLongOrNull() ?: 0L,
+            signedInAccountId = p[Keys.SIGNED_IN_ACCOUNT_ID] ?: "",
             preferredDifficulty = p[Keys.PREFERRED_DIFFICULTY] ?: "Beginner",
             defaultTutorMode = p[Keys.DEFAULT_TUTOR_MODE] ?: "learning_tutor",
             defaultEli5 = p[Keys.DEFAULT_ELI5] ?: false,
@@ -153,10 +165,34 @@ class PreferencesManager(private val context: Context) {
         }
     }
 
-    suspend fun setGeminiSettings(connectionMode: String, model: String) {
+    suspend fun setGeminiSettings(
+        connectionMode: String,
+        model: String,
+        strongModel: String? = null,
+        verifiedModels: List<String>? = null,
+        verifiedAtMs: Long? = null,
+    ) {
         context.nexoraDataStore.edit {
             it[Keys.GEMINI_CONNECTION_MODE] = connectionMode.ifBlank { "auto" }
-            it[Keys.GEMINI_MODEL] = model.trim().ifBlank { "gemini-2.0-flash" }
+            it[Keys.GEMINI_MODEL] = model.trim()
+            if (strongModel != null) it[Keys.GEMINI_STRONG_MODEL] = strongModel.trim()
+            if (verifiedModels != null) it[Keys.GEMINI_VERIFIED_MODELS] = verifiedModels.joinToString(",")
+            if (verifiedAtMs != null) it[Keys.GEMINI_VERIFIED_AT_MS] = verifiedAtMs.toString()
+        }
+    }
+
+    suspend fun clearGeminiVerification() {
+        context.nexoraDataStore.edit {
+            it[Keys.GEMINI_MODEL] = ""
+            it[Keys.GEMINI_STRONG_MODEL] = ""
+            it[Keys.GEMINI_VERIFIED_MODELS] = ""
+            it[Keys.GEMINI_VERIFIED_AT_MS] = "0"
+        }
+    }
+
+    suspend fun setSignedInAccountId(accountId: String) {
+        context.nexoraDataStore.edit {
+            it[Keys.SIGNED_IN_ACCOUNT_ID] = accountId.trim()
         }
     }
 

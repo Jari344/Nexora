@@ -11,13 +11,133 @@ data class TeachingModeDto(
 @Serializable
 data class HealthResponse(
     val status: String = "ok",
-    val version: String = "1.0.0",
+    val version: String = "2.0.0",
     val provider: String = "unconfigured",
     val liveAiEnabled: Boolean = false,
     val streamingEnabled: Boolean = false,
+    val authRequired: Boolean = false,
     val voiceEnabled: Boolean = false,
     val codeRunnerEnabled: Boolean = true,
     val modes: List<TeachingModeDto> = emptyList(),
+)
+
+@Serializable
+data class GeminiDiscoverResponse(
+    val ok: Boolean = false,
+    val provider: String = "unconfigured",
+    val errorKind: String? = null,
+    val availableModels: List<DiscoveredGeminiModel> = emptyList(),
+    val verifiedModels: List<String> = emptyList(),
+    val fastModel: String = "",
+    val strongModel: String = "",
+    val message: String = "",
+)
+
+@Serializable
+data class CourseDiscoverRequest(
+    val query: String,
+    val level: String = "Beginner",
+    val goal: String = "",
+)
+
+@Serializable
+data class CourseSuggestionDto(
+    val topic: String = "",
+    val title: String = "",
+    val category: String = "Other",
+    val difficulty: String = "Beginner",
+    val estimatedHours: Int = 6,
+    val shortDescription: String = "",
+    val keyTopics: List<String> = emptyList(),
+    val whyLearn: String = "",
+)
+
+@Serializable
+data class CourseDiscoverResponse(
+    val suggestions: List<CourseSuggestionDto> = emptyList(),
+    val provider: String = "gemini",
+    val model: String = "",
+)
+
+@Serializable
+data class CourseGenerateRequest(
+    val topic: String,
+    val level: String = "Beginner",
+    val goal: String = "Build strong practical mastery",
+)
+
+@Serializable
+data class CourseFinalProjectDto(
+    val title: String = "",
+    val description: String = "",
+    val deliverables: List<String> = emptyList(),
+)
+
+@Serializable
+data class CourseBlueprintLessonDto(
+    val title: String = "",
+    val durationMin: Int = 15,
+    val summary: String = "",
+    val objectives: List<String> = emptyList(),
+    val keyConcepts: List<String> = emptyList(),
+)
+
+@Serializable
+data class CourseBlueprintChapterDto(
+    val title: String = "",
+    val summary: String = "",
+    val lessons: List<CourseBlueprintLessonDto> = emptyList(),
+)
+
+@Serializable
+data class CourseBlueprintDto(
+    val title: String = "",
+    val category: String = "Other",
+    val shortDescription: String = "",
+    val introduction: String = "",
+    val difficulty: String = "Beginner",
+    val estimatedHours: Int = 6,
+    val estimatedDuration: String = "",
+    val prerequisites: List<String> = emptyList(),
+    val objectives: List<String> = emptyList(),
+    val skills: List<String> = emptyList(),
+    val roadmap: List<String> = emptyList(),
+    val finalProject: CourseFinalProjectDto = CourseFinalProjectDto(),
+    val chapters: List<CourseBlueprintChapterDto> = emptyList(),
+)
+
+@Serializable
+data class CourseGenerateResponse(
+    val course: CourseBlueprintDto,
+    val provider: String = "gemini",
+    val model: String = "",
+)
+
+@Serializable
+data class FullLessonGenerateRequest(
+    val courseTitle: String,
+    val chapterTitle: String,
+    val lessonTitle: String,
+    val lessonSummary: String = "",
+    val difficulty: String = "Beginner",
+    val goal: String = "",
+)
+
+@Serializable
+data class FullLessonContentDto(
+    val sections: List<com.nexora.learning.core.engine.LearnSection> = emptyList(),
+    val quickTip: String = "",
+    val tryItCode: String = "",
+    val summary: String = "",
+    val practice: List<com.nexora.learning.core.engine.LessonPracticeItem> = emptyList(),
+    val questions: List<com.nexora.learning.core.engine.LessonQuizItem> = emptyList(),
+)
+
+@Serializable
+data class FullLessonGenerateResponse(
+    val lessonContent: FullLessonContentDto,
+    val provider: String = "gemini",
+    val model: String = "",
 )
 
 @Serializable
@@ -62,6 +182,8 @@ data class GeminiTestResponse(
     val ok: Boolean = false,
     val provider: String = "unconfigured",
     val model: String = "",
+    val strongModel: String = "",
+    val errorKind: String? = null,
     val message: String = "",
 )
 

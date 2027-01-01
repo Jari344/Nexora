@@ -37,16 +37,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.nexora.learning.AppContainer
+import com.nexora.learning.core.datastore.UserPreferences
 import com.nexora.learning.core.designsystem.NexoraCard
 import com.nexora.learning.core.designsystem.NexoraFilterChip
 import com.nexora.learning.core.designsystem.NexoraIcons
 import com.nexora.learning.core.designsystem.NexoraMetricCell
-import com.nexora.learning.core.designsystem.NexoraProgressBar
+import com.nexora.learning.core.designsystem.NexoraPrimaryButton
+import com.nexora.learning.core.designsystem.NexoraSecondaryButton
 import com.nexora.learning.core.designsystem.NexoraSectionHeader
 import com.nexora.learning.core.designsystem.NexoraTag
 import com.nexora.learning.core.designsystem.NexoraTheme
@@ -54,30 +57,40 @@ import com.nexora.learning.core.engine.DailyActivityPoint
 import com.nexora.learning.core.engine.ProgressAnalytics
 import kotlinx.coroutines.launch
 
+/**
+ * Screen 10 — Profile, Account, AI Setup & Progress Analytics matching nex.png.
+ */
 @Composable
 fun ProfileScreen(
     container: AppContainer,
     isWide: Boolean,
     onOpenSettings: () -> Unit,
+    onOpenGeminiSettings: () -> Unit = {},
+    onOpenHistory: () -> Unit = {},
     onOpenNotes: () -> Unit,
     onOpenBookmarks: () -> Unit,
     onOpenTutor: () -> Unit,
+    onOpenAuth: () -> Unit = {},
+    onOpenCodingStudio: () -> Unit = {},
+    onOpenDocuments: () -> Unit = {},
     onOpenLesson: (String) -> Unit,
 ) {
     val colors = NexoraTheme.colors
     val scope = rememberCoroutineScope()
 
+    val prefs by container.preferences.preferences.collectAsStateWithLifecycle(UserPreferences())
     val profile by container.progress.profile.collectAsStateWithLifecycle(null)
+    val latestAccount by container.auth.observeLatestAccount().collectAsStateWithLifecycle(null)
+    val modelCfg by container.aiCourses.observeModelConfig().collectAsStateWithLifecycle(null)
+    val allCourses by container.curriculum.coursesFlow.collectAsStateWithLifecycle()
     val lessonProgress by container.progress.lessonProgress.collectAsStateWithLifecycle(emptyList())
     val sessions by container.progress.studySessions.collectAsStateWithLifecycle(emptyList())
     val totalSec by container.progress.totalSeconds.collectAsStateWithLifecycle(0L)
     val practiceAttempts by container.progress.practiceAttempts.collectAsStateWithLifecycle(emptyList())
     val bookmarks by container.progress.bookmarks.collectAsStateWithLifecycle(emptyList())
     val notes by container.progress.notes.collectAsStateWithLifecycle(emptyList())
-    val careerEnrollments by container.careers.enrollments.collectAsStateWithLifecycle(emptyList())
     val tutorPromptCount by container.tutor.observeUserPromptCount().collectAsStateWithLifecycle(0)
 
-    val allCourses = remember { container.curriculum.courses() }
     val completedLessons = remember(lessonProgress) { lessonProgress.filter { it.completed }.map { it.lessonId }.toSet() }
     val completedCourses = remember(allCourses, completedLessons) {
         allCourses.count { c -> c.lessonCount > 0 && c.allLessons.all { it.id in completedLessons } }
@@ -92,7 +105,7 @@ fun ProfileScreen(
     val practiceCorrect = remember(practiceAttempts) { practiceAttempts.count { it.correct } }
     val accuracy = ProgressAnalytics.accuracyPercent(practiceCorrect, practiceAttempts.size)
 
-    val badges = remember(completedLessons.size, completedCourses, streak, practiceAttempts.size, practiceCorrect, notes.size, careerEnrollments.size, totalSec, tutorPromptCount) {
+    val badges = remember(completedLessons.size, completedCourses, bestStreak, practiceAttempts.size, practiceCorrect, notes.size, totalSec, tutorPromptCount) {
         ProgressAnalytics.computeBadges(
             completedLessons = completedLessons.size,
             completedCourses = completedCourses,
@@ -100,203 +113,170 @@ fun ProfileScreen(
             practiceTotal = practiceAttempts.size,
             practiceCorrect = practiceCorrect,
             notesCount = notes.size,
-            careersEnrolled = careerEnrollments.size,
+            careersEnrolled = 0,
             totalMinutes = (totalSec / 60L).toInt(),
             tutorQuestions = tutorPromptCount,
         )
     }
 
-    val acquiredSkills = remember(allCourses, completedLessons) {
-        allCourses.filter { c -> c.allLessons.any { it.id in completedLessons } }
-            .flatMap { it.skills }
-            .distinct()
-            .take(10)
-    }
-
     var editingProfile by remember { mutableStateOf(false) }
-
-    val displayName = profile?.name?.ifBlank { "Learner" } ?: "Learner"
-    val initial = displayName.firstOrNull()?.uppercase() ?: "L"
+    val isSignedIn = prefs.signedInAccountId.isNotBlank() && latestAccount?.id == prefs.signedInAccountId
+    val displayName = (if (isSignedIn) latestAccount?.displayName else null) ?: profile?.name?.ifBlank { "Learner" } ?: "Learner"
+    val initial = displayName.firstOrNull()?.uppercase() ?: "N"
+    val aiVerified = modelCfg?.lastStatus == "VERIFIED" && !modelCfg?.fastModel.isNullOrBlank()
 
     LazyColumn(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(colors.background),
-        contentPadding = PaddingValues(horizontal = if (isWide) 28.dp else 16.dp, vertical = 18.dp),
+        modifier = Modifier.fillMaxSize().background(colors.background),
+        contentPadding = PaddingValues(horizontal = if (isWide) 28.dp else 18.dp, vertical = 18.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        // Profile Header
         item(key = "profile_hdr") {
-            NexoraCard {
+            NexoraCard(elevated = true, padding = 18.dp) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
                             .background(colors.accentMuted)
-                            .border(1.5.dp, colors.accent, CircleShape),
+                            .border(2.dp, colors.accent, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(initial, style = MaterialTheme.typography.headlineMedium, color = colors.accent, fontWeight = FontWeight.Bold)
                     }
                     Spacer(Modifier.width(14.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(displayName, style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                        Text(displayName, style = MaterialTheme.typography.titleLarge, color = Color.White)
                         Text(
-                            profile?.level ?: "Beginner",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = colors.cyan,
+                            if (isSignedIn) latestAccount!!.email else "Guest profile · ${profile?.level ?: "Beginner"}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                        if (!profile?.bio.isNullOrBlank()) {
-                            Text(profile!!.bio, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                        }
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(colors.surfaceElevated)
-                                .border(1.dp, colors.border, RoundedCornerShape(9.dp))
-                                .clickable { editingProfile = true },
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.surfaceInset).border(1.dp, colors.border, CircleShape).clickable { editingProfile = true },
                             contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(NexoraIcons.Edit, contentDescription = "Edit profile", tint = colors.textSecondary, modifier = Modifier.size(17.dp))
-                        }
+                        ) { Icon(NexoraIcons.Edit, "Edit profile", tint = colors.textSecondary, modifier = Modifier.size(17.dp)) }
                         Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(colors.surfaceElevated)
-                                .border(1.dp, colors.border, RoundedCornerShape(9.dp))
-                                .clickable(onClick = onOpenSettings),
+                            modifier = Modifier.size(38.dp).clip(CircleShape).background(colors.surfaceInset).border(1.dp, colors.border, CircleShape).clickable(onClick = onOpenSettings),
                             contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(NexoraIcons.Settings, contentDescription = "Settings", tint = colors.textSecondary, modifier = Modifier.size(17.dp))
-                        }
+                        ) { Icon(NexoraIcons.Settings, "Settings", tint = colors.textSecondary, modifier = Modifier.size(17.dp)) }
                     }
+                }
+                Spacer(Modifier.height(12.dp))
+                if (isSignedIn) {
+                    NexoraSecondaryButton("Sign Out", modifier = Modifier.fillMaxWidth(), onClick = {
+                        scope.launch { container.auth.signOut() }
+                    })
+                } else {
+                    NexoraPrimaryButton("Sign In / Create Account", modifier = Modifier.fillMaxWidth(), onClick = onOpenAuth)
                 }
             }
         }
 
-        // Analytics KPIs
+        // Prominent AI Configuration Card
+        item(key = "ai_cfg_card") {
+            NexoraCard(
+                elevated = true,
+                accentBorder = if (aiVerified) colors.success.copy(alpha = 0.45f) else colors.accent.copy(alpha = 0.45f),
+                onClick = onOpenGeminiSettings,
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        NexoraTag(
+                            text = if (aiVerified) "AI Verified" else "AI Setup Needed",
+                            color = if (aiVerified) colors.success else colors.accentSecondary,
+                            containerColor = if (aiVerified) colors.successMuted else colors.accentMuted,
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Text("AI Configuration", style = MaterialTheme.typography.titleLarge, color = colors.textPrimary)
+                        Text(
+                            if (aiVerified) "Fast: ${modelCfg!!.fastModel} · Strong: ${modelCfg!!.strongModel.ifBlank { modelCfg!!.fastModel }}"
+                            else "Add your Gemini API key & auto-discover working models.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.textSecondary,
+                        )
+                    }
+                    Icon(NexoraIcons.ChevronRight, null, tint = colors.accentSecondary, modifier = Modifier.size(20.dp))
+                }
+            }
+        }
+
+        // KPIs
         item(key = "kpis") {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     NexoraMetricCell("Lessons", "${completedLessons.size}", NexoraIcons.CheckCircle, colors.success, Modifier.weight(1f))
-                    NexoraMetricCell("Courses", "$completedCourses", NexoraIcons.BookOpen, colors.accent, Modifier.weight(1f))
-                    NexoraMetricCell("Accuracy", if (practiceAttempts.isEmpty()) "—" else "$accuracy%", NexoraIcons.Target, colors.cyan, Modifier.weight(1f))
+                    NexoraMetricCell("Courses", "${allCourses.size}", NexoraIcons.BookOpen, colors.accent, Modifier.weight(1f))
+                    NexoraMetricCell("Accuracy", if (practiceAttempts.isEmpty()) "—" else "$accuracy%", NexoraIcons.Target, colors.accentSecondary, Modifier.weight(1f))
                 }
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    NexoraMetricCell("Streak", "${streak}d", NexoraIcons.Flame, colors.warning, Modifier.weight(1f))
-                    NexoraMetricCell("Best", "${bestStreak}d", NexoraIcons.Trophy, colors.accent, Modifier.weight(1f))
-                    NexoraMetricCell("Time", ProgressAnalytics.formatDuration(totalSec), NexoraIcons.Clock, colors.cyan, Modifier.weight(1f))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    NexoraMetricCell("Streak", "${streak}d", NexoraIcons.Flame, colors.accent, Modifier.weight(1f))
+                    NexoraMetricCell("Best", "${bestStreak}d", NexoraIcons.Trophy, colors.accentSecondary, Modifier.weight(1f))
+                    NexoraMetricCell("Time", ProgressAnalytics.formatDuration(totalSec), NexoraIcons.Clock, colors.info, Modifier.weight(1f))
                 }
             }
         }
 
-        // 7-day Study Chart
+        // 7-day activity chart
         item(key = "chart") {
-            NexoraCard {
-                NexoraSectionHeader(title = "7-day study activity", subtitle = "Minutes logged locally")
+            NexoraCard(elevated = true) {
+                NexoraSectionHeader("7-day Study Activity", subtitle = "Logged locally", actionLabel = "History →", onAction = onOpenHistory)
                 Spacer(Modifier.height(14.dp))
                 WeeklyActivityChart(weekActivity)
             }
         }
 
-        // Library Shortcuts
+        // Quick ecosystem shortcuts
         item(key = "shortcuts") {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                ShortcutTile("Notes", "${notes.size} saved", NexoraIcons.Note, colors.accent, Modifier.weight(1f), onOpenNotes)
-                ShortcutTile("Bookmarks", "${bookmarks.size} saved", NexoraIcons.Bookmark, colors.cyan, Modifier.weight(1f), onOpenBookmarks)
-                ShortcutTile("AI Teacher", "Open tutor", NexoraIcons.Spark, colors.success, Modifier.weight(1f), onOpenTutor)
-            }
-        }
-
-        // Subject Accuracy Breakdown
-        if (practiceAttempts.isNotEmpty()) {
-            item(key = "subject_breakdown") {
-                val bySubject = remember(practiceAttempts) {
-                    practiceAttempts.groupBy { it.subjectId }.entries.take(5).map { (sid, list) ->
-                        val title = container.curriculum.course(sid)?.title ?: sid
-                        val acc = ProgressAnalytics.accuracyPercent(list.count { it.correct }, list.size)
-                        Triple(title, acc, list.size)
-                    }
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ShortcutTile("History", "Progress log", NexoraIcons.History, colors.accent, Modifier.weight(1f), onOpenHistory)
+                    ShortcutTile("Notes", "${notes.size} saved", NexoraIcons.Note, colors.accentSecondary, Modifier.weight(1f), onOpenNotes)
+                    ShortcutTile("Bookmarks", "${bookmarks.size} saved", NexoraIcons.Bookmark, colors.success, Modifier.weight(1f), onOpenBookmarks)
                 }
-                NexoraCard {
-                    Text("Practice mastery by subject", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(12.dp))
-                    bySubject.forEach { (title, acc, count) ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text(title, style = MaterialTheme.typography.bodySmall, color = colors.textSecondary)
-                            Text("$acc% ($count)", style = MaterialTheme.typography.labelMedium, color = colors.textPrimary)
-                        }
-                        Spacer(Modifier.height(4.dp))
-                        NexoraProgressBar(acc / 100f, color = if (acc >= 75) colors.success else colors.cyan, height = 5.dp)
-                        Spacer(Modifier.height(10.dp))
-                    }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ShortcutTile("AI Tutor", "Ask doubts", NexoraIcons.Spark, colors.accent, Modifier.weight(1f), onOpenTutor)
+                    ShortcutTile("Code Lab", "Python IDE", NexoraIcons.Code, colors.info, Modifier.weight(1f), onOpenCodingStudio)
+                    ShortcutTile("Documents", "Q&A notes", NexoraIcons.Document, colors.accentSecondary, Modifier.weight(1f), onOpenDocuments)
                 }
             }
         }
 
-        // Skills Acquired
-        if (acquiredSkills.isNotEmpty()) {
-            item(key = "skills") {
-                NexoraCard {
-                    Text("Skills in progress", style = MaterialTheme.typography.titleMedium, color = colors.textPrimary)
-                    Spacer(Modifier.height(8.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        acquiredSkills.chunked(3).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { NexoraTag(it, color = colors.cyan, containerColor = colors.cyanMuted) }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-
-        // Achievements / Badges
+        // Achievements
         item(key = "badges") {
             val unlockedCount = badges.count { it.unlocked }
-            NexoraSectionHeader(title = "Achievements", subtitle = "$unlockedCount / ${badges.size} unlocked")
+            NexoraSectionHeader("Achievements", subtitle = "$unlockedCount / ${badges.size} unlocked")
             Spacer(Modifier.height(10.dp))
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 badges.forEach { b ->
-                    NexoraCard(
-                        padding = 13.dp,
-                        accentBorder = if (b.unlocked) colors.accent.copy(alpha = 0.4f) else null,
-                    ) {
+                    NexoraCard(elevated = true, padding = 13.dp, accentBorder = if (b.unlocked) colors.accent.copy(alpha = 0.45f) else null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(if (b.unlocked) colors.accentMuted else colors.surfaceElevated),
+                                modifier = Modifier.size(38.dp).clip(RoundedCornerShape(10.dp)).background(if (b.unlocked) colors.accentMuted else colors.surfaceInset),
                                 contentAlignment = Alignment.Center,
                             ) {
-                                Icon(
-                                    if (b.unlocked) NexoraIcons.Trophy else NexoraIcons.Lock,
-                                    contentDescription = null,
-                                    tint = if (b.unlocked) colors.accent else colors.textTertiary,
-                                    modifier = Modifier.size(18.dp),
-                                )
+                                Icon(if (b.unlocked) NexoraIcons.Trophy else NexoraIcons.Lock, null, tint = if (b.unlocked) colors.accent else colors.textTertiary, modifier = Modifier.size(18.dp))
                             }
                             Spacer(Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
+                            Column(Modifier.weight(1f)) {
                                 Text(b.title, style = MaterialTheme.typography.titleMedium, color = if (b.unlocked) colors.textPrimary else colors.textSecondary)
                                 Text(b.description, style = MaterialTheme.typography.bodySmall, color = colors.textTertiary)
                             }
                             NexoraTag(
                                 text = if (b.unlocked) "Unlocked" else b.progressLabel,
                                 color = if (b.unlocked) colors.success else colors.textTertiary,
-                                containerColor = if (b.unlocked) colors.successMuted else colors.surfaceElevated,
+                                containerColor = if (b.unlocked) colors.successMuted else colors.surfaceInset,
                             )
                         }
                     }
                 }
             }
         }
-        item { Spacer(Modifier.height(8.dp)) }
+        item { Spacer(Modifier.height(10.dp)) }
     }
 
     if (editingProfile) {
@@ -305,22 +285,12 @@ fun ProfileScreen(
         var levelDraft by remember { mutableStateOf(profile?.level ?: "Beginner") }
         AlertDialog(
             onDismissRequest = { editingProfile = false },
-            containerColor = colors.surface,
+            containerColor = colors.surfaceElevated,
             title = { Text("Edit profile", color = colors.textPrimary) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
-                        value = nameDraft,
-                        onValueChange = { nameDraft = it.take(36) },
-                        label = { Text("Display name") },
-                        singleLine = true,
-                    )
-                    OutlinedTextField(
-                        value = bioDraft,
-                        onValueChange = { bioDraft = it.take(140) },
-                        label = { Text("Learning goal / bio") },
-                        maxLines = 3,
-                    )
+                    OutlinedTextField(value = nameDraft, onValueChange = { nameDraft = it.take(36) }, label = { Text("Display name") }, singleLine = true)
+                    OutlinedTextField(value = bioDraft, onValueChange = { bioDraft = it.take(140) }, label = { Text("Goal / bio") }, maxLines = 3)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         listOf("Beginner", "Intermediate", "Advanced").forEach { lvl ->
                             NexoraFilterChip(lvl, levelDraft == lvl, { levelDraft = lvl })
@@ -331,13 +301,7 @@ fun ProfileScreen(
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
-                        container.progress.saveProfile(
-                            name = nameDraft,
-                            bio = bioDraft,
-                            level = levelDraft,
-                            avatarHex = profile?.avatarHex ?: "#8B7CFF",
-                            interests = profile?.interestsCsv?.split(",")?.filter { it.isNotBlank() }.orEmpty(),
-                        )
+                        container.progress.saveProfile(nameDraft, bioDraft, levelDraft, "#FF7900", emptyList())
                         editingProfile = false
                     }
                 }) { Text("Save", color = colors.accent) }
@@ -357,31 +321,26 @@ private fun WeeklyActivityChart(points: List<DailyActivityPoint>) {
         Canvas(modifier = Modifier.fillMaxWidth().height(112.dp)) {
             val count = points.size.coerceAtLeast(1)
             val gap = size.width / count
-            val barW = gap * 0.52f
+            val barW = gap * 0.50f
             drawLine(colors.borderSubtle, Offset(0f, size.height - 2f), Offset(size.width, size.height - 2f), 1.5f)
             points.forEachIndexed { idx, pt ->
                 val ratio = pt.minutes.toFloat() / maxMins
                 val h = (size.height - 12f) * ratio
                 val x = idx * gap + (gap - barW) / 2f
                 val y = size.height - 2f - h
-                drawRoundRect(
-                    color = colors.borderSubtle,
-                    topLeft = Offset(x, 8f),
-                    size = Size(barW, size.height - 10f),
-                    cornerRadius = CornerRadius(6f, 6f),
-                )
+                drawRoundRect(colors.surfaceInset, Offset(x, 8f), Size(barW, size.height - 10f), CornerRadius(8f, 8f))
                 if (pt.minutes > 0) {
                     drawRoundRect(
-                        color = if (idx == points.lastIndex) colors.accent else colors.cyan,
+                        color = if (idx == points.lastIndex) colors.accent else colors.accentSecondary,
                         topLeft = Offset(x, y),
-                        size = Size(barW, h.coerceAtLeast(8f)),
-                        cornerRadius = CornerRadius(6f, 6f),
+                        size = Size(barW, h.coerceAtLeast(10f)),
+                        cornerRadius = CornerRadius(8f, 8f),
                     )
                 }
             }
         }
         Spacer(Modifier.height(6.dp))
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceAround) {
             points.forEach {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(it.label, style = MaterialTheme.typography.labelSmall, color = colors.textTertiary)
@@ -397,12 +356,12 @@ private fun ShortcutTile(
     title: String,
     subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
-    tint: androidx.compose.ui.graphics.Color,
+    tint: Color,
     modifier: Modifier = Modifier,
     onClick: () -> Unit,
 ) {
     val colors = NexoraTheme.colors
-    NexoraCard(modifier = modifier, padding = 12.dp, onClick = onClick) {
+    NexoraCard(modifier = modifier, elevated = true, padding = 12.dp, onClick = onClick) {
         Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(19.dp))
         Spacer(Modifier.height(8.dp))
         Text(title, style = MaterialTheme.typography.labelLarge, color = colors.textPrimary, maxLines = 1)

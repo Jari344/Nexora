@@ -20,11 +20,27 @@ object ApiClientFactory {
         explicitNulls = false
     }
 
+    @Volatile
+    private var appTokenProvider: () -> String? = { null }
+
+    fun setAppTokenProvider(provider: () -> String?) {
+        appTokenProvider = provider
+    }
+
     private val sharedClient: OkHttpClient by lazy {
         OkHttpClient.Builder()
-            .connectTimeout(10, TimeUnit.SECONDS)
-            .readTimeout(25, TimeUnit.SECONDS)
-            .writeTimeout(15, TimeUnit.SECONDS)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(90, TimeUnit.SECONDS)
+            .writeTimeout(25, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val token = appTokenProvider()?.trim()
+                val req = if (!token.isNullOrEmpty()) {
+                    chain.request().newBuilder().header("X-Nexora-Token", token).build()
+                } else {
+                    chain.request()
+                }
+                chain.proceed(req)
+            }
             .retryOnConnectionFailure(false)
             .build()
     }
