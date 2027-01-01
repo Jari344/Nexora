@@ -1,0 +1,734 @@
+[
+  {
+    "id": "python",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Python",
+    "shortDescription": "Build fluent problem-solving skills from core syntax and data structures to clean functions and automation.",
+    "introduction": "Python combines readable syntax with a rich ecosystem spanning automation, backend services, data science, and AI. In this course you will master variables, control flow, collections, functions, and disciplined debugging through concrete worked examples.",
+    "difficulty": "Beginner",
+    "estimatedHours": 14,
+    "prerequisites": ["No prior coding required", "Basic logical thinking"],
+    "objectives": [
+      "Write clear Python scripts using variables, conditions, and loops",
+      "Choose between lists, dicts, sets, and tuples by access pattern",
+      "Design reusable functions with clean return values and edge-case checks",
+      "Debug runtime errors systematically using tracebacks"
+    ],
+    "skills": ["Python Syntax", "Control Flow", "Data Collections", "Functions", "Problem Solving"],
+    "chapters": [
+      {
+        "id": "py-ch1",
+        "title": "Core Syntax & Control Flow",
+        "summary": "Data types, expressions, conditionals, and iteration patterns.",
+        "lessons": [
+          {
+            "id": "py-1-1",
+            "title": "Variables, Types, and Expressions",
+            "durationMin": 12,
+            "summary": "How Python binds names to values and distinguishes ints, floats, strings, and booleans.",
+            "explanation": "In Python, a variable is a label pointing to an object in memory rather than a fixed-type box. Because Python is dynamically typed, the same name can reference an integer now and a string later, yet every value itself still has a strict runtime type.\n\nKnowing value types prevents subtle bugs: \"5\" + \"3\" concatenates into \"53\", whereas 5 + 3 adds to 8. Explicitly converting external input with int() or float() keeps arithmetic reliable and predictable.",
+            "eli5": "Think of a variable like a sticky note placed on a jar. The jar holds cookies (a number) or letters (text). You can peel the sticky note off and put it on a different jar, but you still cannot add cookies and letters together without unpacking them first.",
+            "exampleTitle": "Safe Type Conversion in a Price Calculator",
+            "exampleBody": "raw_qty = \"4\"\nunit_price = 19.50\nqty = int(raw_qty)\nsubtotal = qty * unit_price\nis_free_shipping = subtotal >= 50.0\nprint(subtotal, is_free_shipping)  # 78.0 True",
+            "keyConcepts": ["Dynamic typing", "Name binding", "int / float / str / bool", "Type conversion"],
+            "diagram": {
+              "type": "FLOW",
+              "title": "Input-Process-Output Pipeline",
+              "nodes": ["Raw Input (str)", "Convert Type", "Compute", "Typed Result"],
+              "caption": "External user input arrives as text and must be converted before arithmetic."
+            },
+            "realWorldApps": ["Parsing CSV financial exports", "Validating REST API request payloads", "Pricing and tax calculation engines"],
+            "revisionNotes": [
+              "Variables bind names to typed objects.",
+              "Always check whether input is str before arithmetic.",
+              "Use == for equality and = for assignment."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "py-1-1-q1",
+                "prompt": "What is the result of \"4\" + \"2\" in Python?",
+                "options": ["6", "\"42\"", "TypeError", "\"6\""],
+                "correctIndex": 1,
+                "explanation": "Both operands are strings, so + performs concatenation and yields \"42\".",
+                "hint": "Look at the quotes around both values."
+              },
+              {
+                "id": "py-1-1-q2",
+                "prompt": "Which built-in converts the string \"18\" into an integer?",
+                "options": ["str(\"18\")", "num(\"18\")", "int(\"18\")", "cast(\"18\")"],
+                "correctIndex": 2,
+                "explanation": "int() parses numeric strings into integer objects.",
+                "hint": "It shares its name with Python's integer type."
+              }
+            ]
+          },
+          {
+            "id": "py-1-2",
+            "title": "Conditionals and Loops",
+            "durationMin": 15,
+            "summary": "Branching with if/elif/else and repeating work cleanly with for and while loops.",
+            "explanation": "Conditionals let programs choose between paths using boolean expressions. Python evaluates an if/elif/else chain from top to bottom and stops at the first true branch, so always order specific thresholds before broader ones.\n\nUse a for loop when iterating over a known sequence or range, and a while loop when repetition depends on a condition that changes inside the body. Always guarantee a while loop makes progress toward termination.",
+            "eli5": "An if statement is a fork in the road with a signpost. A for loop is checking off every item on a shopping list. A while loop is stirring soup until it boils—just make sure the stove is actually on so you do not stir forever.",
+            "exampleTitle": "Accumulating Passing Scores",
+            "exampleBody": "scores = [45, 72, 88, 59, 91]\npassed = 0\nfor s in scores:\n    if s >= 60:\n        passed += 1\nprint(passed)  # 3",
+            "keyConcepts": ["Boolean short-circuiting", "if / elif / else order", "for iteration", "Loop termination"],
+            "diagram": {
+              "type": "CYCLE",
+              "title": "Loop Execution Cycle",
+              "nodes": ["Initialize", "Check Guard", "Run Body", "Update State"],
+              "caption": "Every loop repeats until its guard condition turns false or the sequence ends."
+            },
+            "realWorldApps": ["Retry logic for unreliable network calls", "Fraud rule filtering pipelines", "Batch report generation"],
+            "revisionNotes": [
+              "Order elif checks from narrowest to widest.",
+              "Prefer for loops over manual index counters when possible.",
+              "Ensure while loops always modify their guard state."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "py-1-2-q1",
+                "prompt": "How many times does range(2, 6) yield a value?",
+                "options": ["3", "4", "5", "6"],
+                "correctIndex": 1,
+                "explanation": "range(2, 6) yields 2, 3, 4, and 5—the stop value is exclusive.",
+                "hint": "Remember Python ranges include start and exclude stop."
+              }
+            ]
+          }
+        ],
+        "chapterTest": [
+          {
+            "id": "py-ct1-q1",
+            "prompt": "What does 7 // 2 evaluate to in Python?",
+            "options": ["3.5", "3", "4", "1"],
+            "correctIndex": 1,
+            "explanation": "// is floor division, returning 3.",
+            "hint": "Think division rounded down toward negative infinity."
+          },
+          {
+            "id": "py-ct1-q2",
+            "prompt": "In an if/elif chain, when both conditions are true, which branch runs?",
+            "options": ["Both branches", "Only the first matching branch", "Only the last matching branch", "Python raises an error"],
+            "correctIndex": 1,
+            "explanation": "Python executes only the first branch whose condition evaluates to True.",
+            "hint": "Evaluation proceeds top-down and exits the chain once matched."
+          }
+        ]
+      },
+      {
+        "id": "py-ch2",
+        "title": "Collections & Functions",
+        "summary": "Lists, dictionaries, sets, and writing modular functions.",
+        "lessons": [
+          {
+            "id": "py-2-1",
+            "title": "Lists, Dictionaries, and Sets",
+            "durationMin": 16,
+            "summary": "Pick the right container for ordering, key lookup, and uniqueness.",
+            "explanation": "Lists preserve insertion order and support fast index access, making them ideal for queues, timelines, and sequences. Dictionaries map unique keys to values with average O(1) lookup, powering caches, frequency counters, and JSON records.\n\nSets store unique elements without order and support instant membership tests (x in seen). Choosing the right structure can turn an O(n²) slow loop into a crisp O(n) pass.",
+            "eli5": "A list is a numbered row of lockers. A dictionary is a phone contact list where you look up a number by name. A set is a club guest list that automatically erases duplicate names.",
+            "exampleTitle": "Counting Word Frequencies with a Dict",
+            "exampleBody": "def word_counts(words):\n    counts = {}\n    for w in words:\n        counts[w] = counts.get(w, 0) + 1\n    return counts\n# word_counts(['ai', 'ml', 'ai']) -> {'ai': 2, 'ml': 1}",
+            "keyConcepts": ["O(1) dict & set lookup", "Ordered list indexing", "Mutability", "dict.get default"],
+            "diagram": {
+              "type": "BARS",
+              "title": "Relative Lookup Cost Intuition",
+              "nodes": ["dict key:0.12", "set check:0.12", "list index:0.15", "list scan:0.88"],
+              "caption": "Hash-based containers keep membership checks nearly constant as data grows."
+            },
+            "realWorldApps": ["Deduplicating event streams", "Caching database rows by ID", "Token vocabulary indexing in NLP"],
+            "revisionNotes": [
+              "Use list for ordered sequences.",
+              "Use dict for key-to-value mapping.",
+              "Use set for fast uniqueness and membership tests."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "py-2-1-q1",
+                "prompt": "Which container best enforces unique items with O(1) average lookup?",
+                "options": ["list", "tuple", "set", "str"],
+                "correctIndex": 2,
+                "explanation": "Sets hash each element to prevent duplicates and answer membership queries in average O(1) time.",
+                "hint": "It ignores duplicates automatically."
+              }
+            ]
+          },
+          {
+            "id": "py-2-2",
+            "title": "Functions, Scope, and Return Values",
+            "durationMin": 15,
+            "summary": "Break complex logic into small, testable, pure functions.",
+            "explanation": "Functions package a single clear responsibility behind parameters and a return value. Prefer returning computed values instead of printing them directly—that makes functions reusable across CLI tools, APIs, and automated unit tests.\n\nVariables created inside a function stay in local scope and disappear when the function exits. Avoid mutating global state unnecessarily so your code remains predictable as projects grow.",
+            "eli5": "A function is like a coffee machine: you put in beans and water (parameters), it runs an internal recipe (local scope), and hands you a cup (return value). You do not need to rewire the kitchen every time you want coffee.",
+            "exampleTitle": "Pure Helper vs Side Effect",
+            "exampleBody": "def average(nums):\n    if not nums:\n        return 0.0\n    return sum(nums) / len(nums)\n\nresult = average([10, 20, 30])  # 20.0",
+            "keyConcepts": ["Parameters & arguments", "Return vs print", "Local scope", "Edge-case guard"],
+            "diagram": {
+              "type": "FLOW",
+              "title": "Pure Function Contract",
+              "nodes": ["Inputs", "Guard Clauses", "Transform", "Return Value"],
+              "caption": "Same inputs always produce the same return value with no hidden side effects."
+            },
+            "realWorldApps": ["Unit-testable business rules", "Data transformation UDFs", "Composable microservice handlers"],
+            "revisionNotes": [
+              "Return values instead of only printing them.",
+              "Guard empty or invalid inputs early.",
+              "Keep each function focused on one responsibility."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "py-2-2-q1",
+                "prompt": "What does a Python function return if it finishes with no return statement?",
+                "options": ["0", "False", "None", "Empty string"],
+                "correctIndex": 2,
+                "explanation": "Python implicitly returns None when control reaches the end of a function body.",
+                "hint": "It is Python's dedicated sentinel for absence of a value."
+              }
+            ]
+          }
+        ],
+        "chapterTest": [
+          {
+            "id": "py-ct2-q1",
+            "prompt": "Why is returning a value preferred over printing inside helper functions?",
+            "options": ["print is slower than loops", "Returned values can be reused and tested", "return makes lists immutable", "Functions cannot print numbers"],
+            "correctIndex": 1,
+            "explanation": "Returning a value lets callers compose, store, and assert the result in automated tests.",
+            "hint": "Think about feeding one function's output into another."
+          }
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {
+        "id": "py-fa-1",
+        "prompt": "Which structure maps unique identifiers to user profiles in average O(1) lookup time?",
+        "options": ["list", "dict", "tuple", "range"],
+        "correctIndex": 1,
+        "explanation": "A dictionary uses a hash table for constant-time key lookup.",
+        "hint": "Key-value mapping."
+      },
+      {
+        "id": "py-fa-2",
+        "prompt": "What happens when a while loop never updates its guard variable?",
+        "options": ["It runs once", "It skips immediately", "It creates an infinite loop", "It converts to a for loop"],
+        "correctIndex": 2,
+        "explanation": "Without state change, a true guard stays true forever.",
+        "hint": "Trace the condition on iteration 100."
+      },
+      {
+        "id": "py-fa-3",
+        "prompt": "What does len(set([1, 2, 2, 3, 3, 3])) return?",
+        "options": ["6", "3", "2", "1"],
+        "correctIndex": 1,
+        "explanation": "Converting to a set deduplicates to {1, 2, 3}, whose length is 3.",
+        "hint": "Count distinct values."
+      }
+    ]
+  },
+  {
+    "id": "dsa",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Data Structures & Algorithms",
+    "shortDescription": "Analyze complexity and apply arrays, hash maps, stacks, trees, and binary search to real problems.",
+    "introduction": "Algorithms turn brute-force solutions that stall into clean systems that scale to millions of items. This course teaches asymptotic reasoning, linear containers, hashing, search, and recursion.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 20,
+    "prerequisites": ["Basic programming in Python, Java, C++, or JS"],
+    "objectives": [
+      "Evaluate time and space complexity using Big-O notation",
+      "Replace nested loops with hash maps or two pointers",
+      "Implement binary search on monotonic sorted data",
+      "Choose between stacks, queues, trees, and graphs"
+    ],
+    "skills": ["Big-O Analysis", "Hash Maps", "Two Pointers", "Binary Search", "Trees & Graphs"],
+    "chapters": [
+      {
+        "id": "dsa-ch1",
+        "title": "Complexity & Linear Patterns",
+        "summary": "Big-O scaling laws, arrays, hash tables, stacks, and queues.",
+        "lessons": [
+          {
+            "id": "dsa-1-1",
+            "title": "Big-O Notation & Scaling Intuition",
+            "durationMin": 14,
+            "summary": "Measure how runtime and memory grow as input size n scales up.",
+            "explanation": "Big-O describes the dominant growth rate of operations as input size n approaches infinity, ignoring hardware speed and constant factors. Doubling n leaves O(1) flat, adds one step to O(log n), doubles O(n), and quadruples O(n²).\n\nWhen n = 100,000, an O(n²) loop takes ~10 billion operations while an O(n log n) algorithm finishes in under 2 million—the difference between hanging and responding instantaneously.",
+            "eli5": "Imagine finding a friend's name in a phone book. Checking every page one by one is O(n). Opening straight to the middle and ripping away half the book each step is O(log n). Asking everyone in town to shake hands with everyone else is O(n²).",
+            "exampleTitle": "Eliminating O(n²) with a Seen Set",
+            "exampleBody": "def has_duplicate(nums):\n    seen = set()\n    for x in nums:\n        if x in seen:\n            return True\n        seen.add(x)\n    return False\n# Time: O(n), Space: O(n)",
+            "keyConcepts": ["Asymptotic upper bound", "Dominant term", "Time-space trade-off", "Worst-case analysis"],
+            "diagram": {
+              "type": "BARS",
+              "title": "Operation Growth at n = 1,000",
+              "nodes": ["O(1):0.08", "O(log n):0.16", "O(n):0.42", "O(n log n):0.64", "O(n²):0.98"],
+              "caption": "Scaling differences dominate real hardware speed once datasets grow large."
+            },
+            "realWorldApps": ["Database query planners", "Autocomplete search latency budgets", "Real-time graphics culling"],
+            "revisionNotes": [
+              "Drop constants and lower-order terms.",
+              "Hash tables trade extra memory for O(1) lookups.",
+              "Analyze both time and auxiliary space complexity."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "dsa-1-1-q1",
+                "prompt": "What is the time complexity of checking every pair (i, j) in a list of length n?",
+                "options": ["O(1)", "O(n)", "O(n log n)", "O(n²)"],
+                "correctIndex": 3,
+                "explanation": "Nested loops over n items produce roughly n(n-1)/2 pairs, which grows as O(n²).",
+                "hint": "Count inner iterations per outer iteration."
+              }
+            ]
+          },
+          {
+            "id": "dsa-1-2",
+            "title": "Binary Search & Monotonic Reasoning",
+            "durationMin": 16,
+            "summary": "Halve the search space each iteration to locate targets in O(log n).",
+            "explanation": "Binary search maintains an invariant interval [lo, hi] that still contains the target if it exists. Each step compares the midpoint against the target and discards the impossible half.\n\nBeyond sorted arrays, binary search applies to any monotonic yes/no predicate—such as finding the minimum server capacity that keeps latency below 200ms.",
+            "eli5": "It is the number-guessing game from 1 to 100. Guessing 50 cuts the possibilities in half immediately; saying 'higher' or 'lower' lets you find any number in at most 7 guesses.",
+            "exampleTitle": "Iterative Binary Search Template",
+            "exampleBody": "def binary_search(nums, target):\n    lo, hi = 0, len(nums) - 1\n    while lo <= hi:\n        mid = (lo + hi) // 2\n        if nums[mid] == target: return mid\n        if nums[mid] < target: lo = mid + 1\n        else: hi = mid - 1\n    return -1",
+            "keyConcepts": ["Loop invariant", "Halving search space", "Overflow-safe mid", "Monotonic predicate"],
+            "diagram": {
+              "type": "FLOW",
+              "title": "Halving Decision Flow",
+              "nodes": ["[lo, hi]", "Check mid", "Discard Half", "Converge"],
+              "caption": "Each comparison eliminates 50% of remaining candidates."
+            },
+            "realWorldApps": ["B-tree index lookups in SQLite/PostgreSQL", "Git bisect regression hunting", "Capacity sizing"],
+            "revisionNotes": [
+              "Prerequisite: sorted order or monotonic predicate.",
+              "Update lo = mid + 1 or hi = mid - 1 to avoid infinite loops.",
+              "log2(1,000,000) ≈ 20 steps."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "dsa-1-2-q1",
+                "prompt": "At most how many comparisons does binary search need on 1,024 sorted elements?",
+                "options": ["10–11", "32", "512", "1,024"],
+                "correctIndex": 0,
+                "explanation": "2^10 = 1,024, so halving reaches a single element in roughly 10–11 comparisons.",
+                "hint": "Compute log base 2 of 1,024."
+              }
+            ]
+          }
+        ],
+        "chapterTest": [
+          {
+            "id": "dsa-ct1-q1",
+            "prompt": "Which container enforces Last-In, First-Out (LIFO) ordering?",
+            "options": ["Queue", "Stack", "Set", "Heap"],
+            "correctIndex": 1,
+            "explanation": "A stack pops the most recently pushed element—ideal for undo history and balanced parentheses.",
+            "hint": "Think of a stack of plates."
+          }
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {
+        "id": "dsa-fa-1",
+        "prompt": "Why does Two-Sum drop from O(n²) to O(n) using a hash map?",
+        "options": ["Maps sort automatically", "Complement lookup becomes O(1) average", "It deletes half the array", "Recursion reduces steps"],
+        "correctIndex": 1,
+        "explanation": "Storing visited numbers lets us check target - x in constant average time.",
+        "hint": "What replaces the inner scanning loop?"
+      },
+      {
+        "id": "dsa-fa-2",
+        "prompt": "Which algorithm guarantees O(n log n) worst-case sorting?",
+        "options": ["Bubble Sort", "Insertion Sort", "Merge Sort", "Selection Sort"],
+        "correctIndex": 2,
+        "explanation": "Merge Sort always splits evenly and merges linearly across log n levels.",
+        "hint": "Divide-and-conquer with guaranteed balanced splits."
+      }
+    ]
+  },
+  {
+    "id": "cybersecurity",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Cybersecurity",
+    "shortDescription": "Core security engineering: CIA triad, threat modeling, cryptography, OWASP web defenses, and incident response.",
+    "introduction": "Security is engineered from first principles rather than bolted on after launch. Learn how defenders protect confidentiality, integrity, and availability across networks, identities, and code.",
+    "difficulty": "Beginner",
+    "estimatedHours": 18,
+    "prerequisites": ["Basic familiarity with the web and operating systems"],
+    "objectives": [
+      "Apply the CIA triad and least-privilege access control",
+      "Distinguish hashing, symmetric encryption, and asymmetric encryption",
+      "Prevent injection, XSS, and broken authentication vulnerabilities",
+      "Structure a calm incident response lifecycle"
+    ],
+    "skills": ["Threat Modeling", "Applied Cryptography", "OWASP Defense", "Zero Trust", "Incident Response"],
+    "chapters": [
+      {
+        "id": "sec-ch1",
+        "title": "Security Foundations & Cryptography",
+        "summary": "Core security properties, authentication, and cryptographic primitives.",
+        "lessons": [
+          {
+            "id": "sec-1-1",
+            "title": "CIA Triad & Least Privilege",
+            "durationMin": 14,
+            "summary": "Translate security goals into concrete technical controls.",
+            "explanation": "Every security control protects one or more pillars of the CIA triad: Confidentiality (only authorized parties read data), Integrity (data is not tampered with silently), and Availability (systems stay reachable when needed).\n\nLeast privilege ensures every user, API token, and microservice holds only the minimum permissions required for its task. When a single credential leaks, least privilege contains the blast radius.",
+            "eli5": "Confidentiality is a diary lock. Integrity is a tamper-evident seal on a medicine bottle. Availability is making sure the shop actually opens during business hours. Least privilege is giving the plumber a key to the basement, not the safe.",
+            "exampleTitle": "Designing Scoped API Tokens",
+            "exampleBody": "Bad: analytics-worker holds ADMIN_ALL_TABLES.\nGood: analytics-worker holds SELECT on anonymized_events only, rotated every 30 days, with rate limits and audit logging.",
+            "keyConcepts": ["Confidentiality", "Integrity", "Availability", "Least privilege", "Defense in depth"],
+            "diagram": {
+              "type": "STACK",
+              "title": "Defense-in-Depth Layers",
+              "nodes": ["Identity & MFA", "Network & TLS", "App Validation", "Encrypted Storage", "Audit Monitoring"],
+              "caption": "Layered defenses force attackers to bypass multiple independent barriers."
+            },
+            "realWorldApps": ["Cloud IAM policy design", "Zero-trust enterprise networks", "Ransomware resilience planning"],
+            "revisionNotes": [
+              "Encryption protects confidentiality; HMAC/hashes verify integrity.",
+              "Backups and redundancy protect availability.",
+              "Never ship shared admin credentials inside client apps."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "sec-1-1-q1",
+                "prompt": "A DDoS outage primarily violates which pillar of the CIA triad?",
+                "options": ["Confidentiality", "Integrity", "Availability", "Non-repudiation"],
+                "correctIndex": 2,
+                "explanation": "Denial-of-service floods exhaust resources so legitimate users cannot reach the service.",
+                "hint": "Ask whether data was leaked, altered, or made unreachable."
+              }
+            ]
+          },
+          {
+            "id": "sec-1-2",
+            "title": "Hashing, Encryption, and OWASP Defenses",
+            "durationMin": 16,
+            "summary": "Keep passwords, secrets, and user inputs safe in production software.",
+            "explanation": "Encryption is reversible with a key (AES-GCM for bulk data, RSA/ECC for key exchange). Cryptographic hashing (SHA-256) is one-way; for passwords, always use slow salted algorithms like Argon2id or bcrypt so offline guessing stays expensive.\n\nMost web breaches stem from predictable bugs: parameterized SQL queries eliminate SQL injection, contextual output escaping prevents XSS, and server-side authorization checks stop attackers from accessing another user's ID.",
+            "eli5": "Encryption is locking a message in a safe with a key so someone can unlock it later. Hashing is blending ingredients into a smoothie—you can check if two smoothies match, but you can never turn the smoothie back into whole strawberries.",
+            "exampleTitle": "SQL Injection Defense",
+            "exampleBody": "Vulnerable: \"SELECT * FROM users WHERE email='\" + email + \"'\"\nSafe: db.query(\"SELECT * FROM users WHERE email = ?\", [email])",
+            "keyConcepts": ["Argon2id / bcrypt", "AES-GCM", "Parameterized queries", "Secret management"],
+            "diagram": {
+              "type": "FLOW",
+              "title": "Secure Request Validation",
+              "nodes": ["TLS Transport", "AuthN Check", "AuthZ Scope", "Parameterized DB"],
+              "caption": "Validate identity, permission, and input structure before touching stored data."
+            },
+            "realWorldApps": ["Hardening Android & REST backends", "JWT & OAuth security reviews", "Keystore / vault secret rotation"],
+            "revisionNotes": [
+              "Never hardcode API keys in APK source or git repositories.",
+              "Hash passwords with salted Argon2id or bcrypt—never plain SHA-256.",
+              "Always bind untrusted input as parameters, never concatenated SQL."
+            ],
+            "knowledgeChecks": [
+              {
+                "id": "sec-1-2-q1",
+                "prompt": "Which fix directly prevents SQL injection?",
+                "options": ["Hiding error messages only", "Parameterized / prepared queries", "Base64 encoding usernames", "Using GET instead of POST"],
+                "correctIndex": 1,
+                "explanation": "Prepared statements strictly separate SQL command syntax from untrusted data values.",
+                "hint": "Prevent input from being parsed as SQL keywords."
+              }
+            ]
+          }
+        ],
+        "chapterTest": [
+          {
+            "id": "sec-ct1-q1",
+            "prompt": "Why must API keys stay on a secure backend rather than inside an Android APK?",
+            "options": ["APKs cannot parse JSON", "APKs can be decompiled and secrets extracted", "Android blocks HTTPS headers", "Keys make builds slower"],
+            "correctIndex": 1,
+            "explanation": "Any string bundled inside a client APK can be reverse-engineered and abused by attackers.",
+            "hint": "Client devices are under the user's control."
+          }
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {
+        "id": "sec-fa-1",
+        "prompt": "What is the primary purpose of a cryptographic salt when hashing passwords?",
+        "options": ["Speed up hashing", "Defeat precomputed rainbow tables and identical-hash collisions", "Make passwords reversible", "Shrink hash length"],
+        "correctIndex": 1,
+        "explanation": "Unique random salts ensure identical passwords yield different hashes.",
+        "hint": "Two users picking the same password should not share the same hash."
+      }
+    ]
+  },
+  {
+    "id": "java",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Java",
+    "shortDescription": "Object-oriented design, JVM fundamentals, collections, and clean type-safe backend engineering.",
+    "introduction": "Java powers enterprise backends, Android heritage APIs, and distributed platforms like Kafka. Learn static typing, OOP design, collections, exceptions, and JVM execution.",
+    "difficulty": "Beginner",
+    "estimatedHours": 16,
+    "prerequisites": ["Basic computer literacy"],
+    "objectives": ["Model domains cleanly with classes, interfaces, and records", "Use List, Map, and Set generics safely", "Handle exceptions explicitly without swallowing errors"],
+    "skills": ["Java Syntax", "OOP", "Generics", "JVM Basics"],
+    "chapters": [
+      {
+        "id": "java-ch1",
+        "title": "Objects, Types & JVM",
+        "summary": "Static typing, bytecode compilation, and clean interface contracts.",
+        "lessons": [
+          {
+            "id": "java-1-1",
+            "title": "Classes, Interfaces, and Immutability",
+            "durationMin": 14,
+            "summary": "Design maintainable object boundaries using interfaces and records.",
+            "explanation": "Java compiles source code into portable bytecode that runs on the Java Virtual Machine (JVM). Static types catch whole classes of mismatches before runtime.\n\nProgram to interfaces (like List<String> instead of ArrayList<String>) so implementations stay swappable. Favor immutable value types (Java records) for DTOs to prevent accidental shared mutation.",
+            "eli5": "An interface is a wall outlet shape—anything with the right plug works. A class is the specific appliance plugged in, like a lamp or toaster.",
+            "exampleTitle": "Immutable Value Record",
+            "exampleBody": "public record CourseSummary(String id, String title, int hours) {}\nCourseSummary c = new CourseSummary(\"java\", \"Java\", 16);",
+            "keyConcepts": ["JVM bytecode", "Static typing", "Program to interfaces", "Records & immutability"],
+            "diagram": {"type": "FLOW", "title": "Java Execution Pipeline", "nodes": [".java Source", "javac", ".class Bytecode", "JVM JIT"], "caption": "Write once, compile to bytecode, optimize at runtime via JIT."},
+            "realWorldApps": ["Spring Boot microservices", "Kafka streaming pipelines", "Enterprise banking systems"],
+            "revisionNotes": ["Use interfaces in method signatures.", "Prefer immutable records for data transfer.", "Never catch Exception silently."],
+            "knowledgeChecks": [
+              {"id": "java-1-1-q1", "prompt": "What does javac compile Java source files into?", "options": ["x86 assembly", "JVM bytecode (.class)", "JavaScript", "SQL"], "correctIndex": 1, "explanation": "javac outputs platform-independent .class bytecode executed by the JVM.", "hint": "It runs on any OS with a JVM."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "java-ct1-q1", "prompt": "Why prefer Map<String, Integer> over raw Map?", "options": ["Raw maps are faster", "Generics enforce compile-time type safety", "Raw maps cannot store strings", "Generics reduce RAM by 90%"], "correctIndex": 1, "explanation": "Generics catch invalid key/value casts at compile time.", "hint": "Prevents ClassCastException."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "java-fa-1", "prompt": "Which keyword prevents a variable reference from being reassigned?", "options": ["static", "final", "void", "abstract"], "correctIndex": 1, "explanation": "final prohibits reassigning the variable reference after initialization.", "hint": "Think constant reference."}
+    ]
+  },
+  {
+    "id": "cpp",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "C++",
+    "shortDescription": "High-performance systems programming: memory layout, pointers, RAII, and STL containers.",
+    "introduction": "C++ powers game engines, robotics firmware, browsers, and ML inference kernels where predictable latency and memory layout matter.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 22,
+    "prerequisites": ["Familiarity with basic programming logic"],
+    "objectives": ["Understand stack vs heap memory", "Manage resources safely with RAII and smart pointers", "Use std::vector and const references efficiently"],
+    "skills": ["Memory Management", "RAII", "STL", "Performance Engineering"],
+    "chapters": [
+      {
+        "id": "cpp-ch1",
+        "title": "Memory, Ownership & STL",
+        "summary": "Deterministic cleanup, references, and cache-friendly containers.",
+        "lessons": [
+          {
+            "id": "cpp-1-1",
+            "title": "RAII, Stack vs Heap, and Smart Pointers",
+            "durationMin": 16,
+            "summary": "Eliminate memory leaks by tying resource lifetime to object scope.",
+            "explanation": "Stack allocations are freed automatically when a scope ends, while heap allocations persist until released. Raw new/delete easily leak when exceptions occur.\n\nModern C++ solves this with RAII (Resource Acquisition Is Initialization): constructors acquire resources and destructors release them automatically. Use std::unique_ptr for exclusive ownership and pass large objects by const T& to skip unnecessary copies.",
+            "eli5": "RAII is like a hotel keycard tied to your stay: checking out automatically locks the door and cancels the card so you never forget to return it.",
+            "exampleTitle": "Safe Ownership with unique_ptr",
+            "exampleBody": "auto sensor = std::make_unique<LidarReader>(\"/dev/ttyUSB0\");\n// Automatically closed and freed when sensor leaves scope.",
+            "keyConcepts": ["Stack vs heap", "RAII", "std::unique_ptr", "const reference"],
+            "diagram": {"type": "STACK", "title": "Memory Regions", "nodes": ["Stack (Scoped Frames)", "Heap (Dynamic Ownership)", "Static / Global", "Machine Code"], "caption": "Prefer stack objects and unique_ptr over manual new/delete."},
+            "realWorldApps": ["Real-time robotics controllers", "Vulkan/Unreal game engines", "TensorRT and llama.cpp inference"],
+            "revisionNotes": ["Avoid raw owning pointers in modern C++.", "Prefer std::vector for contiguous cache-friendly storage.", "Pass non-trivial parameters by const T&."],
+            "knowledgeChecks": [
+              {"id": "cpp-1-1-q1", "prompt": "Which smart pointer represents single exclusive ownership?", "options": ["std::shared_ptr", "std::unique_ptr", "std::weak_ptr", "void*"], "correctIndex": 1, "explanation": "std::unique_ptr enforces one owner with zero reference-counting overhead.", "hint": "Cannot be copied, only moved."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "cpp-ct1-q1", "prompt": "When does RAII release an acquired resource?", "options": ["When garbage collector runs", "When the owning object goes out of scope", "On OS reboot", "Only manually"], "correctIndex": 1, "explanation": "Destructors run deterministically on scope exit.", "hint": "Deterministic lifetime."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "cpp-fa-1", "prompt": "Why is std::vector usually faster to iterate than std::list?", "options": ["It uses recursion", "Elements sit contiguously in CPU cache lines", "It skips bounds", "It avoids destructors"], "correctIndex": 1, "explanation": "Spatial locality lets CPUs prefetch contiguous memory efficiently.", "hint": "Think cache locality."}
+    ]
+  },
+  {
+    "id": "javascript",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "JavaScript",
+    "shortDescription": "Modern ES syntax, closures, async/await, and the browser event loop.",
+    "introduction": "JavaScript drives interactive web applications, serverless APIs, and cross-platform tooling. Master modern syntax and asynchronous concurrency cleanly.",
+    "difficulty": "Beginner",
+    "estimatedHours": 14,
+    "prerequisites": ["No prior programming required"],
+    "objectives": ["Write clean const/let code and arrow functions", "Transform arrays with map, filter, and reduce", "Coordinate promises safely with async/await"],
+    "skills": ["ES6+", "Async/Await", "Event Loop", "DOM & APIs"],
+    "chapters": [
+      {
+        "id": "js-ch1",
+        "title": "Asynchronous JavaScript",
+        "summary": "Promises, async/await, and non-blocking event-loop execution.",
+        "lessons": [
+          {
+            "id": "js-1-1",
+            "title": "Event Loop, Promises, and async/await",
+            "durationMin": 15,
+            "summary": "Keep UIs responsive while awaiting network and timer work.",
+            "explanation": "JavaScript runs on a single main thread, yet remains responsive by delegating I/O to host APIs and scheduling completion callbacks onto task and microtask queues.\n\nasync/await lets you write asynchronous Promise chains linearly with standard try/catch error handling. Run independent requests in parallel with Promise.all instead of awaiting sequentially.",
+            "eli5": "Instead of standing at the oven staring at a pizza (blocking), you set a timer (Promise) and chop the salad while waiting. When the bell rings, the event loop hands you the pizza.",
+            "exampleTitle": "Parallel Fetches with Promise.all",
+            "exampleBody": "const [profile, courses] = await Promise.all([\n  fetch('/api/profile').then(r => r.json()),\n  fetch('/api/courses').then(r => r.json())\n]);",
+            "keyConcepts": ["Call stack", "Microtask queue", "Promise.all", "Error handling with try/catch"],
+            "diagram": {"type": "CYCLE", "title": "Event Loop", "nodes": ["Call Stack", "Web/Host APIs", "Microtasks", "Render Frame"], "caption": "Microtasks (resolved Promises) drain before the next macrotask."},
+            "realWorldApps": ["Single-page web apps", "Node.js API gateways", "Real-time dashboards"],
+            "revisionNotes": ["Use === instead of == to avoid coercion surprises.", "Use Promise.all for independent async calls.", "Always handle rejected promises."],
+            "knowledgeChecks": [
+              {"id": "js-1-1-q1", "prompt": "Which runs first after synchronous code finishes?", "options": ["setTimeout(fn, 0)", "Resolved Promise .then()", "Next click event", "setInterval"], "correctIndex": 1, "explanation": "Promise callbacks live in the microtask queue, which drains before timer macrotasks.", "hint": "Microtasks have priority over macrotasks."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "js-ct1-q1", "prompt": "What does const prevent in JavaScript?", "options": ["Mutating array contents", "Reassigning the variable binding", "Calling functions", "Passing as argument"], "correctIndex": 1, "explanation": "const locks the binding reference, not the internal contents of objects/arrays.", "hint": "Binding vs inner mutation."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "js-fa-1", "prompt": "Which array method keeps only items matching a predicate?", "options": ["map", "filter", "forEach", "push"], "correctIndex": 1, "explanation": "filter returns a new array containing elements where the callback returns true.", "hint": "Think sifting."}
+    ]
+  },
+  {
+    "id": "web-dev",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Web Development",
+    "shortDescription": "HTTP, semantic HTML, responsive CSS layout, accessibility, and full-stack architecture.",
+    "introduction": "Understand how the web works from DNS and HTTP requests to responsive layouts, state management, and fast Core Web Vitals.",
+    "difficulty": "Beginner",
+    "estimatedHours": 18,
+    "prerequisites": ["Basic JavaScript helps"],
+    "objectives": ["Build semantic, accessible HTML layouts", "Use Flexbox and Grid for responsive screens", "Design clean REST APIs with proper HTTP status codes"],
+    "skills": ["HTTP & REST", "HTML/CSS", "Responsive Design", "Web Performance"],
+    "chapters": [
+      {
+        "id": "web-ch1",
+        "title": "How the Web Works",
+        "summary": "Requests, status codes, rendering pipeline, and layout systems.",
+        "lessons": [
+          {
+            "id": "web-1-1",
+            "title": "HTTP Lifecycle & REST Semantics",
+            "durationMin": 13,
+            "summary": "Trace a URL from browser navigation to rendered pixels and JSON APIs.",
+            "explanation": "Every web interaction exchanges HTTP requests and responses. Methods express intent: GET reads safely, POST creates, PUT/PATCH updates, DELETE removes. Status codes tell clients quickly what happened: 2xx success, 4xx client issue, 5xx server failure.\n\nPair semantic HTML (<nav>, <main>, <button>) with CSS Grid/Flexbox so pages stay accessible to screen readers and adapt cleanly across mobile and desktop viewports.",
+            "eli5": "HTTP is a restaurant order slip: GET asks for the menu, POST places a new order, 200 means 'here is your food', 404 means 'not on the menu', and 500 means 'the kitchen dropped the pan.'",
+            "exampleTitle": "REST Status Mapping",
+            "exampleBody": "GET /api/courses/python -> 200 OK\nPOST /api/enroll -> 201 Created\nGET /api/courses/unknown -> 404 Not Found\nToo many calls -> 429 Too Many Requests",
+            "keyConcepts": ["HTTP verbs", "Status codes", "Idempotency", "Semantic HTML"],
+            "diagram": {"type": "FLOW", "title": "Request Lifecycle", "nodes": ["DNS Lookup", "TLS Handshake", "HTTP Request", "JSON / HTML", "Render"], "caption": "Caching and CDN edges reduce round-trips across this pipeline."},
+            "realWorldApps": ["SaaS web applications", "API-first EdTech platforms", "Progressive Web Apps"],
+            "revisionNotes": ["Use 429 for rate limits and 401/403 for auth errors.", "Design mobile-first responsive grids.", "Minimize layout shifts with explicit media dimensions."],
+            "knowledgeChecks": [
+              {"id": "web-1-1-q1", "prompt": "Which HTTP status code signals that a client exceeded rate limits?", "options": ["301", "404", "429", "502"], "correctIndex": 2, "explanation": "429 Too Many Requests signals clients to back off and retry later.", "hint": "It is in the 4xx client-error family."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "web-ct1-q1", "prompt": "Which HTML element is semantically correct for an interactive action button?", "options": ["<div>", "<button>", "<span>", "<section>"], "correctIndex": 1, "explanation": "<button> provides keyboard focus, Enter/Space activation, and screen-reader semantics natively.", "hint": "Built-in accessibility matters."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "web-fa-1", "prompt": "Which CSS layout excels at two-dimensional rows and columns simultaneously?", "options": ["float", "CSS Grid", "inline-block", "z-index"], "correctIndex": 1, "explanation": "CSS Grid manages both rows and columns in one layout definition.", "hint": "Flexbox is 1D; this is 2D."}
+    ]
+  },
+  {
+    "id": "app-dev",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "App Development",
+    "shortDescription": "Kotlin, Jetpack Compose, MVVM state management, Room persistence, and mobile performance.",
+    "introduction": "Ship responsive, offline-capable Android applications using modern declarative UI, reactive streams, and disciplined architecture.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 20,
+    "prerequisites": ["Programming basics (Kotlin or Java)"],
+    "objectives": ["Structure apps with MVVM and unidirectional data flow", "Persist local data cleanly with Room and DataStore", "Optimize Compose recomposition and cold-start time"],
+    "skills": ["Kotlin", "Jetpack Compose", "MVVM", "Room & DataStore"],
+    "chapters": [
+      {
+        "id": "app-ch1",
+        "title": "Modern Android Architecture",
+        "summary": "Unidirectional data flow, lifecycle awareness, and offline-first persistence.",
+        "lessons": [
+          {
+            "id": "app-1-1",
+            "title": "MVVM & Unidirectional Data Flow",
+            "durationMin": 15,
+            "summary": "Keep Compose screens pure, predictable, and immune to rotation loss.",
+            "explanation": "In Unidirectional Data Flow (UDF), state flows down from ViewModel via StateFlow<UiState>, while user events flow up as method calls. Screens never query SQLite or Retrofit directly—Repositories coordinate data sources behind clean interfaces.\n\nCollecting state with collectAsStateWithLifecycle stops unnecessary work when an app enters the background, saving battery and preventing leaks.",
+            "eli5": "Think of a thermostat screen: it only displays the temperature it is told (state down) and sends button taps back to the controller (events up). The display itself never rewires the furnace.",
+            "exampleTitle": "Minimal Compose UDF Pattern",
+            "exampleBody": "val state by viewModel.uiState.collectAsStateWithLifecycle()\nLessonScreen(state = state, onComplete = viewModel::markDone)",
+            "keyConcepts": ["StateFlow", "Immutable UiState", "Repository pattern", "Lifecycle collection"],
+            "diagram": {"type": "CYCLE", "title": "Unidirectional Data Flow", "nodes": ["ViewModel State", "Compose UI", "User Event", "Repository"], "caption": "Single source of truth eliminates out-of-sync UI bugs."},
+            "realWorldApps": ["Offline-first learning apps", "Fintech mobile wallets", "Adaptive phone & tablet apps"],
+            "revisionNotes": ["Keep Activity/Context out of ViewModels.", "Use stable keys in LazyColumn.", "Persist user state locally in Room."],
+            "knowledgeChecks": [
+              {"id": "app-1-1-q1", "prompt": "Why avoid holding an Activity reference inside a ViewModel?", "options": ["It breaks XML", "ViewModels outlive Activities across rotation, causing memory leaks", "Room rejects it", "It disables dark mode"], "correctIndex": 1, "explanation": "Keeping a destroyed Activity pinned in memory leaks its entire view hierarchy.", "hint": "Compare their lifecycles on screen rotation."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "app-ct1-q1", "prompt": "Which API persists small key-value settings asynchronously without SharedPreferences blocking?", "options": ["SQLiteOpenHelper", "DataStore Preferences", "Bundle", "Logcat"], "correctIndex": 1, "explanation": "DataStore uses Coroutines and Flow safely off the main thread.", "hint": "Replaces SharedPreferences."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "app-fa-1", "prompt": "Why supply stable key lambdas in Compose LazyColumn items?", "options": ["Changes font", "Preserves item state and avoids unnecessary recompositions", "Required for APK signing", "Enables network cache"], "correctIndex": 1, "explanation": "Stable keys let Compose track identity across list reorders and insertions.", "hint": "Think identity across updates."}
+    ]
+  },
+  {
+    "id": "git",
+    "categoryId": "TECHNOLOGY",
+    "categoryTitle": "Technology",
+    "title": "Git & GitHub",
+    "shortDescription": "Version control confidence: commits, branching, merging, rebasing, and collaborative pull requests.",
+    "introduction": "Git records every change to your project like a time machine for teams. Master clean history, safe rollback, and reviewable pull requests.",
+    "difficulty": "Beginner",
+    "estimatedHours": 8,
+    "prerequisites": ["Basic file navigation"],
+    "objectives": ["Track changes cleanly with stage and commit", "Work safely on feature branches", "Resolve merge conflicts calmly and open crisp PRs"],
+    "skills": ["Git Workflow", "Branching", "Conflict Resolution", "Code Review"],
+    "chapters": [
+      {
+        "id": "git-ch1",
+        "title": "Everyday Version Control",
+        "summary": "Snapshots, staging area, branches, and safe team collaboration.",
+        "lessons": [
+          {
+            "id": "git-1-1",
+            "title": "Working Tree, Staging, and Branches",
+            "durationMin": 12,
+            "summary": "Understand Git's three local areas and cheap branch pointers.",
+            "explanation": "Every Git commit is an immutable snapshot linked to its parent. The staging area (index) lets you group only related changes into a focused commit instead of dumping unrelated edits together.\n\nA branch is just a lightweight movable pointer to a commit. Developing features on short-lived branches keeps main deployable and makes code review straightforward.",
+            "eli5": "The working tree is your messy desk, the staging area is a packing box for just the items you want to ship today, and a commit is sealing and labeling the box permanently.",
+            "exampleTitle": "Clean Feature Branch Flow",
+            "exampleBody": "git checkout -b feat/bookmarks\ngit add -p\ngit commit -m \"Persist lesson bookmarks in Room\"\ngit push -u origin feat/bookmarks",
+            "keyConcepts": ["Working tree vs Index", "Atomic commits", "Branch pointers", ".gitignore secrets"],
+            "diagram": {"type": "FLOW", "title": "Git Three-State Flow", "nodes": ["Working Tree", "Staging (add)", "Local Commit", "Remote Push"], "caption": "Never stage .env files, keystores, or build artifacts."},
+            "realWorldApps": ["Open-source collaboration", "CI/CD deployment pipelines", "Audit trails for regulated software"],
+            "revisionNotes": ["Write concise commit messages explaining why.", "Keep branches small and focused.", "Always check git status and git diff before committing."],
+            "knowledgeChecks": [
+              {"id": "git-1-1-q1", "prompt": "What is a Git branch internally?", "options": ["A full copy of the disk", "A lightweight pointer to a commit hash", "A remote server", "A zip archive"], "correctIndex": 1, "explanation": "Creating a branch simply writes a 41-byte commit reference.", "hint": "That is why branching is instant."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "git-ct1-q1", "prompt": "Which file keeps API credentials and local build caches out of Git history?", "options": [".gitignore", "README.md", "settings.gradle", "manifest.xml"], "correctIndex": 0, "explanation": ".gitignore tells Git to skip matching untracked files.", "hint": "Ignore patterns."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "git-fa-1", "prompt": "What command creates a new commit that safely undoes a published commit?", "options": ["git reset --hard", "git revert <hash>", "git clean -fd", "git stash drop"], "correctIndex": 1, "explanation": "git revert appends an inverse commit without rewriting shared history.", "hint": "Safe for shared branches."}
+    ]
+  }
+]

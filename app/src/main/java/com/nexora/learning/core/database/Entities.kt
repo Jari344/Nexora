@@ -1,0 +1,254 @@
+package com.nexora.learning.core.database
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(tableName = "user_profile")
+data class UserProfileEntity(
+    @PrimaryKey val id: Int = 1,
+    val name: String = "Learner",
+    val bio: String = "",
+    val level: String = "Beginner",
+    val avatarHex: String = "#8B7CFF",
+    val interestsCsv: String = "",
+    val createdAtMs: Long = System.currentTimeMillis(),
+)
+
+@Entity(
+    tableName = "course_enrollments",
+    indices = [Index(value = ["lastOpenedMs"])],
+)
+data class CourseEnrollmentEntity(
+    @PrimaryKey val courseId: String,
+    val enrolledAtMs: Long,
+    val lastLessonId: String? = null,
+    val lastOpenedMs: Long = enrolledAtMs,
+)
+
+@Entity(
+    tableName = "lesson_progress",
+    indices = [Index(value = ["courseId"])],
+)
+data class LessonProgressEntity(
+    @PrimaryKey val lessonId: String,
+    val courseId: String,
+    val completed: Boolean = false,
+    val completedAtMs: Long? = null,
+    val bestCheckScore: Int = 0,
+    val timeSpentSec: Long = 0L,
+)
+
+@Entity(
+    tableName = "study_sessions",
+    indices = [Index(value = ["dateKey"]), Index(value = ["courseId"])],
+)
+data class StudySessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val dateKey: String,
+    val courseId: String?,
+    val lessonId: String?,
+    val durationSec: Long,
+    val timestampMs: Long,
+)
+
+@Entity(
+    tableName = "assessment_attempts",
+    indices = [Index(value = ["courseId"])],
+)
+data class AssessmentAttemptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val courseId: String,
+    val chapterId: String?, // null = final assessment
+    val score: Int,
+    val total: Int,
+    val passed: Boolean,
+    val timestampMs: Long,
+)
+
+@Entity(
+    tableName = "practice_attempts",
+    indices = [Index(value = ["subjectId"]), Index(value = ["questionId"]), Index(value = ["timestampMs"])],
+)
+data class PracticeAttemptEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val questionId: String,
+    val subjectId: String,
+    val questionType: String,
+    val difficulty: String,
+    val correct: Boolean,
+    val hintsUsed: Int,
+    val userAnswer: String,
+    val timestampMs: Long,
+)
+
+@Entity(tableName = "bookmarks")
+data class BookmarkEntity(
+    @PrimaryKey val lessonId: String,
+    val courseId: String,
+    val title: String,
+    val subjectTitle: String,
+    val savedAtMs: Long,
+)
+
+@Entity(
+    tableName = "notes",
+    indices = [Index(value = ["lessonId"]), Index(value = ["updatedAtMs"])],
+)
+data class NoteEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val lessonId: String?,
+    val courseId: String?,
+    val title: String,
+    val content: String,
+    val updatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "recently_viewed",
+    indices = [Index(value = ["viewedAtMs"])],
+)
+data class RecentlyViewedEntity(
+    @PrimaryKey val lessonId: String,
+    val courseId: String,
+    val title: String,
+    val subjectTitle: String,
+    val viewedAtMs: Long,
+)
+
+@Entity(
+    tableName = "flashcard_progress",
+    indices = [Index(value = ["dueAtMs"])],
+)
+data class FlashcardProgressEntity(
+    @PrimaryKey val cardId: String,
+    val subjectId: String,
+    val repetitions: Int = 0,
+    val intervalDays: Int = 0,
+    val easeFactor: Float = 2.5f,
+    val dueAtMs: Long = 0L,
+    val lastReviewedMs: Long = 0L,
+)
+
+@Entity(tableName = "career_enrollments")
+data class CareerEnrollmentEntity(
+    @PrimaryKey val careerId: String,
+    val enrolledAtMs: Long,
+)
+
+@Entity(
+    tableName = "career_milestones",
+    indices = [Index(value = ["careerId"])],
+)
+data class CareerMilestoneEntity(
+    @PrimaryKey val milestoneId: String,
+    val careerId: String,
+    val completed: Boolean,
+    val completedAtMs: Long,
+)
+
+@Entity(
+    tableName = "chat_messages",
+    indices = [Index(value = ["threadId", "createdAtMs"])],
+)
+data class ChatMessageEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val threadId: String,
+    val lessonId: String?,
+    val role: String, // "user" or "assistant"
+    val mode: String,
+    val eli5: Boolean,
+    val source: String, // "backend" or "offline"
+    val content: String,
+    val createdAtMs: Long,
+)
+
+@Entity(tableName = "daily_challenges")
+data class DailyChallengeEntity(
+    @PrimaryKey val dateKey: String,
+    val questionId: String,
+    val correct: Boolean,
+    val answeredAtMs: Long,
+)
+
+@Entity(
+    tableName = "learning_threads",
+    indices = [Index(value = ["updatedAtMs"])],
+)
+data class LearningThreadEntity(
+    @PrimaryKey val threadId: String,
+    val title: String,
+    val lessonId: String?,
+    val mode: String,
+    val updatedAtMs: Long,
+)
+
+@Entity(tableName = "downloaded_courses")
+data class DownloadedCourseEntity(
+    @PrimaryKey val courseId: String,
+    val downloadedAtMs: Long,
+    val lessonCount: Int,
+)
+
+@Entity(
+    tableName = "generated_lessons",
+    indices = [Index(value = ["createdAtMs"])],
+)
+data class GeneratedLessonEntity(
+    @PrimaryKey val id: String,
+    val subjectTitle: String,
+    val title: String,
+    val jsonBody: String,
+    val createdAtMs: Long,
+)
+
+@Entity(tableName = "coding_projects")
+data class CodingProjectEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val language: String,
+    val updatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "coding_files",
+    indices = [Index(value = ["projectId"])],
+)
+data class CodingFileEntity(
+    @PrimaryKey val id: String,
+    val projectId: String,
+    val fileName: String,
+    val language: String,
+    val content: String,
+    val updatedAtMs: Long,
+)
+
+@Entity(
+    tableName = "documents",
+    indices = [Index(value = ["uploadedAtMs"])],
+)
+data class DocumentEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val mimeType: String,
+    val extractedText: String,
+    val sourceUri: String,
+    val analysisSummary: String = "",
+    val note: String = "",
+    val uploadedAtMs: Long,
+)
+
+@Entity(
+    tableName = "community_posts",
+    indices = [Index(value = ["roomId"]), Index(value = ["createdAtMs"])],
+)
+data class CommunityPostEntity(
+    @PrimaryKey val id: String,
+    val roomId: String,
+    val authorName: String,
+    val title: String,
+    val content: String,
+    val repliesCount: Int = 0,
+    val reported: Boolean = false,
+    val createdAtMs: Long,
+)

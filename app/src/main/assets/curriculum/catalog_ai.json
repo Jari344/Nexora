@@ -1,0 +1,514 @@
+[
+  {
+    "id": "ai-fundamentals",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "AI Fundamentals",
+    "shortDescription": "From search and symbolic rules to modern statistical learning, evaluation, and responsible AI.",
+    "introduction": "Artificial Intelligence covers any technique that enables machines to reason, perceive, learn, or act toward goals. Build clear intuition for how AI works—and where it fails—before specializing in deep learning or LLMs.",
+    "difficulty": "Beginner",
+    "estimatedHours": 10,
+    "prerequisites": ["Curiosity and basic high-school math"],
+    "objectives": ["Distinguish rules-based systems, ML, and generative AI", "Formulate problems as data, objective, and evaluation metric", "Spot hallucinations, bias, and dataset leakage early"],
+    "skills": ["AI Literacy", "Problem Framing", "Evaluation", "Responsible AI"],
+    "chapters": [
+      {
+        "id": "aif-ch1",
+        "title": "Foundations of Machine Intelligence",
+        "summary": "Core paradigms, generalization, and failure modes.",
+        "lessons": [
+          {
+            "id": "aif-1-1",
+            "title": "How Machines Learn from Data",
+            "durationMin": 12,
+            "summary": "Compare explicit rules with learned statistical functions.",
+            "explanation": "Traditional software applies hand-coded rules to data to produce answers. Machine learning flips that: you feed examples of inputs and desired outputs, and optimization discovers a mathematical mapping that generalizes to unseen cases.\n\nNarrow AI excels at well-defined objectives (translation, fraud scoring, image detection) yet lacks genuine human understanding or common-sense guarantees. Strong evaluation on held-out test data is what separates science from demos.",
+            "eli5": "Rules-based programming is giving someone an exact recipe. Machine learning is letting them taste 1,000 dishes and figure out how salt, heat, and spice work together on their own.",
+            "exampleTitle": "Framing Spam Detection",
+            "exampleBody": "Input: email text + sender signals\nLabel: spam (1) or legitimate (0)\nObjective: minimize missed spam without blocking urgent real mail (precision vs recall).",
+            "keyConcepts": ["Rules vs learning", "Generalization", "Training vs test split", "Precision vs recall"],
+            "diagram": {"type": "STACK", "title": "AI Taxonomy", "nodes": ["Generative AI / LLMs", "Deep Learning", "Machine Learning", "Artificial Intelligence"], "caption": "Each inner field is a specialized subset of the broader discipline."},
+            "realWorldApps": ["Medical triage imaging", "Search ranking & recommendations", "Intelligent tutoring systems"],
+            "revisionNotes": ["Always hold out unseen test data.", "Accuracy hides failure on imbalanced classes.", "Separate narrow capability from general intelligence."],
+            "knowledgeChecks": [
+              {"id": "aif-1-1-q1", "prompt": "What is the biggest flaw of testing a model on the exact data it trained on?", "options": ["It takes longer", "It hides memorization/overfitting and overstates real performance", "It shrinks the dataset", "It blocks GPUs"], "correctIndex": 1, "explanation": "A model can memorize training examples yet fail completely on new real-world inputs.", "hint": "Like giving students the exact exam answers to study."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "aif-ct1-q1", "prompt": "Which statement best defines Generative AI?", "options": ["Only sorts spreadsheets", "Learns distributions to synthesize new text, code, images, or audio", "Replaces operating systems", "Requires no training data"], "correctIndex": 1, "explanation": "Generative models predict and sample new content aligned with learned patterns.", "hint": "Focus on creating new outputs."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "aif-fa-1", "prompt": "When false positives are very costly, which metric matters most?", "options": ["Precision", "Training loss", "Parameter count", "Disk size"], "correctIndex": 0, "explanation": "Precision measures what fraction of positive predictions were truly positive.", "hint": "Avoid crying wolf."}
+    ]
+  },
+  {
+    "id": "machine-learning",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "Machine Learning",
+    "shortDescription": "Supervised and unsupervised learning, gradient descent, bias-variance, and trustworthy validation.",
+    "introduction": "Machine Learning is the statistical engine behind modern predictions. Master loss functions, optimization, regularization, and feature engineering.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 22,
+    "prerequisites": ["Python basics", "High-school algebra and probability"],
+    "objectives": ["Choose appropriate models for regression, classification, and clustering", "Explain gradient descent intuitively and mathematically", "Diagnose overfitting vs underfitting from learning curves"],
+    "skills": ["Supervised Learning", "Gradient Descent", "Regularization", "Validation"],
+    "chapters": [
+      {
+        "id": "ml-ch1",
+        "title": "Optimization & Generalization",
+        "summary": "Loss landscapes, gradient descent, and bias-variance trade-offs.",
+        "lessons": [
+          {
+            "id": "ml-1-1",
+            "title": "Loss Functions & Gradient Descent",
+            "durationMin": 16,
+            "summary": "How models iteratively lower error by stepping opposite the slope.",
+            "explanation": "A loss function turns prediction error into a single number: Mean Squared Error for regression, Cross-Entropy for classification. Gradient descent computes the slope (derivative) of that loss with respect to each weight and nudges weights downhill.\n\nThe learning rate controls step size: too tiny and training crawls; too large and steps overshoot the valley and diverge.",
+            "eli5": "Picture standing blindfolded on a foggy hill trying to reach the lowest valley. You feel which direction slopes downward beneath your feet and take a measured step that way—repeat until flat.",
+            "exampleTitle": "One Gradient Step",
+            "exampleBody": "w = w - learning_rate * dLoss_dw\nIf w = 3.0, lr = 0.1, gradient = 4.0:\nw_new = 3.0 - 0.4 = 2.6",
+            "keyConcepts": ["Objective / loss function", "Gradient", "Learning rate", "Convergence"],
+            "diagram": {"type": "CURVE", "title": "Quadratic Loss Bowl", "nodes": ["quadratic"], "caption": "Optimal weights sit at the lowest point where gradient approaches zero."},
+            "realWorldApps": ["Credit risk scoring", "Demand forecasting", "Search click-through prediction"],
+            "revisionNotes": ["Always monitor validation loss alongside train loss.", "Feature scaling stabilizes gradient descent.", "Schedule learning rates down near convergence."],
+            "knowledgeChecks": [
+              {"id": "ml-1-1-q1", "prompt": "What usually happens if the learning rate is far too high?", "options": ["Instant exact convergence", "Loss oscillates wildly or diverges", "Model becomes linear", "Dataset shrinks"], "correctIndex": 1, "explanation": "Oversized steps leap past the minimum to higher walls of the loss surface.", "hint": "Picture giant jumps across a narrow canyon."}
+            ]
+          },
+          {
+            "id": "ml-1-2",
+            "title": "Bias, Variance, and Overfitting",
+            "durationMin": 15,
+            "summary": "Balance model capacity so it captures signal without memorizing noise.",
+            "explanation": "High bias (underfitting) happens when a model is too simple to capture real structure—both train and validation errors stay high. High variance (overfitting) occurs when a model memorizes random training quirks—train error plummets while validation error rises.\n\nFix underfitting with richer features or capacity; fix overfitting with more data, simpler models, L2 regularization, or dropout.",
+            "eli5": "Underfitting is drawing a straight line through a roller-coaster track. Overfitting is tracing every pebble on the road instead of the road itself.",
+            "exampleTitle": "Diagnosing Curves",
+            "exampleBody": "Train error: 2% | Val error: 28% -> Overfitting (add regularization / data).\nTrain error: 24% | Val error: 26% -> Underfitting (increase capacity / features).",
+            "keyConcepts": ["Bias vs variance", "Cross-validation", "L1/L2 regularization", "Data leakage"],
+            "diagram": {"type": "FLOW", "title": "Model Selection Loop", "nodes": ["Split Data", "Fit Baseline", "Diagnose Gap", "Regularize & Tune"], "caption": "Compare training and validation metrics before changing architecture."},
+            "realWorldApps": ["Medical diagnosis pipelines", "Fraud detection ensembles", "Ad pricing"],
+            "revisionNotes": ["Always start with a simple baseline model.", "Prevent target leakage during preprocessing.", "Use k-fold CV on small datasets."],
+            "knowledgeChecks": [
+              {"id": "ml-1-2-q1", "prompt": "Train accuracy is 99% but validation accuracy is 64%. What is happening?", "options": ["Underfitting", "Overfitting", "Perfect generalization", "Hardware bug"], "correctIndex": 1, "explanation": "The large train-validation gap is the classic signature of overfitting.", "hint": "High variance."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "ml-ct1-q1", "prompt": "Which loss function suits multi-class classification?", "options": ["Cross-Entropy", "Euclidean Distance", "L1 Length", "Cosine Bias"], "correctIndex": 0, "explanation": "Cross-entropy penalizes low predicted probability on the true class logarithmically.", "hint": "Standard probabilistic classification loss."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "ml-fa-1", "prompt": "Which step must fit ONLY on the training split to prevent data leakage?", "options": ["Writing unit tests", "Feature scalers / imputers", "Importing NumPy", "Saving logs"], "correctIndex": 1, "explanation": "Fitting scalers on validation/test rows leaks future distribution statistics into training.", "hint": "Compute mean and std from training only."}
+    ]
+  },
+  {
+    "id": "deep-learning",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "Deep Learning",
+    "shortDescription": "Stacked representations, activation functions, backpropagation, and training stability.",
+    "introduction": "Deep learning discovers hierarchical features automatically across multiple neural layers, powering vision, speech, protein folding, and LLMs.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 20,
+    "prerequisites": ["Machine Learning", "Linear algebra intuition"],
+    "objectives": ["Explain why nonlinear activations unlock depth", "Trace forward and backward passes conceptually", "Stabilize deep networks with normalization and residuals"],
+    "skills": ["Backpropagation", "CNNs & RNNs", "Normalization", "GPU Training"],
+    "chapters": [
+      {
+        "id": "dl-ch1",
+        "title": "Depth & Training Dynamics",
+        "summary": "Activations, residual connections, and gradient flow.",
+        "lessons": [
+          {
+            "id": "dl-1-1",
+            "title": "Backpropagation & Gradient Flow",
+            "durationMin": 16,
+            "summary": "Apply the chain rule efficiently to train millions of parameters.",
+            "explanation": "Backpropagation propagates error signals backward from the loss using the calculus chain rule, computing how much each weight contributed to the error in a single reverse sweep.\n\nVery deep networks suffer vanishing or exploding gradients when repeated multiplications shrink or amplify signals. ReLU/GELU activations, LayerNorm, and residual skip connections (x + F(x)) keep gradients flowing cleanly.",
+            "eli5": "If a relay team drops the baton time, backpropagation walks backward from the finish line asking each runner how much their leg slowed the team down so everyone practices the exact fix.",
+            "exampleTitle": "Residual Skip Block",
+            "exampleBody": "output = x + layer(norm(x))\nEven if layer gradients shrink near zero, the identity path carries gradients directly backward.",
+            "keyConcepts": ["Chain rule", "Vanishing gradients", "ReLU / GELU", "Residual connections"],
+            "diagram": {"type": "NETWORK", "title": "Multi-Layer Representation", "nodes": ["Inputs", "Edges", "Motifs", "Concepts"], "caption": "Each hidden layer composes simpler patterns into richer abstractions."},
+            "realWorldApps": ["Computer vision perception", "Speech recognition", "Drug discovery models"],
+            "revisionNotes": ["Without nonlinearities, stacked layers collapse into one linear layer.", "Residual links enable hundreds of trainable layers.", "Monitor gradient norms to spot divergence early."],
+            "knowledgeChecks": [
+              {"id": "dl-1-1-q1", "prompt": "What happens if you stack 10 linear layers with NO activation functions?", "options": ["It gains infinite capacity", "It mathematically collapses to a single linear transformation", "It becomes a transformer", "It stops compiling"], "correctIndex": 1, "explanation": "A product of matrices is still just a single matrix.", "hint": "Linear × linear is still linear."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "dl-ct1-q1", "prompt": "Why do residual skip connections help very deep networks train?", "options": ["They delete layers", "They provide a direct gradient highway across layers", "They replace loss functions", "They double batch size"], "correctIndex": 1, "explanation": "Identity paths prevent repeated gradient shrinkage during backprop.", "hint": "Derivative of x with respect to x is 1."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "dl-fa-1", "prompt": "Which activation maps any real input smoothly into (0, 1)?", "options": ["ReLU", "Sigmoid", "Argmax", "Step"], "correctIndex": 1, "explanation": "σ(x) = 1 / (1 + e^-x) compresses outputs between 0 and 1.", "hint": "Classic S-shaped curve."}
+    ]
+  },
+  {
+    "id": "neural-networks",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "Neural Networks",
+    "shortDescription": "Perceptrons, weights, biases, dot products, and activation intuition built from scratch.",
+    "introduction": "Demystify neural networks completely by examining a single neuron, matrix multiplication, and decision boundaries.",
+    "difficulty": "Beginner",
+    "estimatedHours": 12,
+    "prerequisites": ["Basic algebra"],
+    "objectives": ["Compute a single neuron's weighted sum and bias", "Interpret weights as feature importance directions", "Visualize how layers bend decision boundaries"],
+    "skills": ["Perceptrons", "Matrix Intuition", "Activation Functions", "Decision Boundaries"],
+    "chapters": [
+      {
+        "id": "nn-ch1",
+        "title": "Inside a Neuron",
+        "summary": "From dot products to nonlinear decision surfaces.",
+        "lessons": [
+          {
+            "id": "nn-1-1",
+            "title": "Weights, Bias, and Sigmoid Activation",
+            "durationMin": 12,
+            "summary": "See how a neuron turns inputs into a confidence score.",
+            "explanation": "Every neuron computes z = w·x + b: it multiplies each input by a learned weight, sums them, and shifts the threshold with bias b. An activation function then converts z into a nonlinear output such as ReLU(z) = max(0, z) or Sigmoid(z).\n\nBy combining dozens of neurons across layers, networks carve curved decision boundaries around complex real-world classes.",
+            "eli5": "A neuron is a voter tallying advice from friends. Each friend gets a trust weight, the bias is how skeptical you are by default, and the activation decides whether you ultimately say yes or no.",
+            "exampleTitle": "Single Neuron Calculation",
+            "exampleBody": "x = [2, 1], w = [0.5, 1.5], b = -1.0\nz = (2*0.5) + (1*1.5) - 1.0 = 1.5\nReLU(1.5) = 1.5",
+            "keyConcepts": ["Dot product", "Bias shift", "Sigmoid curve", "ReLU"],
+            "diagram": {"type": "CURVE", "title": "Sigmoid Activation", "nodes": ["sigmoid"], "caption": "Saturates near 0 and 1, turning raw logits into probability-like values."},
+            "realWorldApps": ["Anomaly scoring", "OCR digit recognition", "Audio wake-word detection"],
+            "revisionNotes": ["Weights scale input influence.", "Bias shifts the activation threshold.", "ReLU avoids saturation for positive inputs."],
+            "knowledgeChecks": [
+              {"id": "nn-1-1-q1", "prompt": "What is ReLU(-3.5)?", "options": ["-3.5", "0", "3.5", "1"], "correctIndex": 1, "explanation": "ReLU(z) = max(0, z), so negative values become 0.", "hint": "Clamp below zero."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "nn-ct1-q1", "prompt": "What role does the bias term b play?", "options": ["Stores labels", "Shifts the neuron's firing threshold", "Deletes inputs", "Calculates RAM"], "correctIndex": 1, "explanation": "Bias shifts the hyperplane without passing through the origin.", "hint": "Offset like y-intercept."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "nn-fa-1", "prompt": "If all weights are zero and bias is 0, what is sigmoid(z)?", "options": ["0", "0.5", "1", "-1"], "correctIndex": 1, "explanation": "1 / (1 + e^0) = 1 / 2 = 0.5.", "hint": "e^0 equals 1."}
+    ]
+  },
+  {
+    "id": "llms",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "LLMs",
+    "shortDescription": "Tokens, context windows, next-token prediction, alignment (RLHF/DPO), and sampling controls.",
+    "introduction": "Large Language Models compress vast linguistic and coding structure into autoregressive predictors. Understand tokenization, decoding, and practical limitations.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 14,
+    "prerequisites": ["AI Fundamentals"],
+    "objectives": ["Explain tokenization and context window limits", "Tune temperature and top-p appropriately", "Recognize why LLMs hallucinate and how to ground them"],
+    "skills": ["Tokenization", "Decoding Controls", "Fine-tuning & Alignment", "Hallucination Mitigation"],
+    "chapters": [
+      {
+        "id": "llm-ch1",
+        "title": "How LLMs Generate Text",
+        "summary": "Tokens, probabilities, sampling, and post-training alignment.",
+        "lessons": [
+          {
+            "id": "llm-1-1",
+            "title": "Tokens, Probability & Temperature",
+            "durationMin": 14,
+            "summary": "Understand next-token prediction and decoding randomness.",
+            "explanation": "LLMs do not read words directly—they break text into subword tokens and predict a probability distribution over the vocabulary for the next token. Repeating that loop builds sentences, explanations, and code.\n\nTemperature reshapes those probabilities: near 0 chooses high-probability deterministic continuations (great for code/JSON), while higher values encourage creative variety at the risk of errors.",
+            "eli5": "Imagine autocomplete on your phone upgraded by reading millions of books. Temperature is a creativity knob: low sticks to the safest likely word, high takes adventurous detours.",
+            "exampleTitle": "Task-Appropriate Sampling",
+            "exampleBody": "SQL/JSON extraction: temperature = 0.0–0.2\nTechnical tutoring: temperature = 0.3–0.5\nCreative brainstorming: temperature = 0.8–1.0",
+            "keyConcepts": ["Subword tokenization", "Context window", "Autoregressive loop", "Temperature / top-p"],
+            "diagram": {"type": "FLOW", "title": "LLM Inference Loop", "nodes": ["Prompt Text", "Tokenizer", "Logits", "Sample Token", "Append"], "caption": "Each generated token becomes part of the input for the next step."},
+            "realWorldApps": ["Coding copilots", "Document summarization", "Adaptive educational tutors"],
+            "revisionNotes": ["LLM API costs scale with input + output tokens.", "Always verify factual claims via RAG or tools.", "Low temperature improves structured output reliability."],
+            "knowledgeChecks": [
+              {"id": "llm-1-1-q1", "prompt": "Which temperature setting suits strict JSON extraction best?", "options": ["0.0–0.2", "0.9", "1.5", "2.0"], "correctIndex": 0, "explanation": "Low temperature concentrates probability mass on the most likely valid tokens.", "hint": "Precision over surprise."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "llm-ct1-q1", "prompt": "Why can an LLM sound confident while giving a false fact?", "options": ["It tries to lie", "It optimizes linguistic plausibility, not ground-truth lookup", "It uses SQL", "Tokens are encrypted"], "correctIndex": 1, "explanation": "Next-token prediction favors fluent text even without verified facts.", "hint": "Plausibility ≠ truth."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "llm-fa-1", "prompt": "What does post-training alignment (SFT + RLHF/DPO) primarily teach a base model?", "options": ["To compress PNGs", "To follow instructions helpfully and safely", "To expand RAM", "To skip tokenization"], "correctIndex": 1, "explanation": "Base models only complete text; post-training shapes helpful assistant behavior.", "hint": "From autocomplete to assistant."}
+    ]
+  },
+  {
+    "id": "transformers",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "Transformers",
+    "shortDescription": "Self-attention, Query-Key-Value mechanics, positional encoding, and scaling laws.",
+    "introduction": "The Transformer replaced slow sequential recurrence with parallel self-attention, unlocking modern LLMs, vision transformers, and multimodal AI.",
+    "difficulty": "Advanced",
+    "estimatedHours": 16,
+    "prerequisites": ["Neural Networks", "LLMs"],
+    "objectives": ["Explain Query, Key, and Value attention intuitively", "Understand why positional encoding is required", "Reason about O(n²) attention memory costs"],
+    "skills": ["Self-Attention", "Multi-Head Attention", "Positional Encoding", "KV Caching"],
+    "chapters": [
+      {
+        "id": "tr-ch1",
+        "title": "Attention Is All You Need",
+        "summary": "Parallel token routing with Q, K, V matrices.",
+        "lessons": [
+          {
+            "id": "tr-1-1",
+            "title": "Self-Attention: Queries, Keys, and Values",
+            "durationMin": 16,
+            "summary": "How every token weighs every other token in context.",
+            "explanation": "In self-attention, each token projects three vectors: Query (what I'm looking for), Key (what I offer), and Value (the information I carry). Dot products Q·Kᵀ measure relevance, softmax turns scores into weights summing to 1, and multiplying by V blends relevant context into a new representation.\n\nDividing by √d_k prevents large dot products from pushing softmax into flat tiny-gradient regions. Multiple heads let the model track syntax, references, and semantics simultaneously.",
+            "eli5": "Picture a library search: your question is the Query, book spine labels are Keys, and the contents inside each book are Values. Attention scores decide how many pages to read from each matching book.",
+            "exampleTitle": "Scaled Dot-Product Formula",
+            "exampleBody": "Attention(Q, K, V) = softmax((Q @ K^T) / sqrt(d_k)) @ V\nCausal masks prevent future tokens from leaking backward during generation.",
+            "keyConcepts": ["Q, K, V projections", "Scaling by √d_k", "Multi-head attention", "Causal mask & KV cache"],
+            "diagram": {"type": "NETWORK", "title": "Multi-Head Transformer Block", "nodes": ["Embed+Pos", "Attention", "Add & Norm", "FFN"], "caption": "Parallel attention processes entire sequences together on GPUs."},
+            "realWorldApps": ["GPT/Gemini/Claude decoders", "Vision Transformers (ViT)", "Protein structure prediction"],
+            "revisionNotes": ["Attention lacks inherent order—positional encodings (like RoPE) supply order.", "Naive attention scales O(n²) in sequence length.", "KV caching avoids recomputing past keys/values during decoding."],
+            "knowledgeChecks": [
+              {"id": "tr-1-1-q1", "prompt": "Why do Transformers require positional encodings?", "options": ["To compress disk size", "Self-attention alone is permutation-equivariant and blind to word order", "To prevent division by zero", "Only for images"], "correctIndex": 1, "explanation": "Without positional signals, swapping words yields the same set of pairwise interactions.", "hint": "'Dog bites man' vs 'Man bites dog'."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "tr-ct1-q1", "prompt": "Why scale Q·Kᵀ by 1/√d_k before softmax?", "options": ["Speed up disk reads", "Keep dot-product variance stable so softmax gradients do not vanish", "Remove bias", "Convert to integers"], "correctIndex": 1, "explanation": "Large dimensions inflate dot products and saturate softmax.", "hint": "Variance grows linearly with dimension."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "tr-fa-1", "prompt": "What speedup does KV caching provide during autoregressive decoding?", "options": ["Skips storing past keys/values from scratch each new token", "Doubles parameter count", "Removes tokenization", "Eliminates GPU RAM"], "correctIndex": 0, "explanation": "Reusing cached past K/V tensors avoids redundant quadratic prefix recomputation.", "hint": "Remember previous steps."}
+    ]
+  },
+  {
+    "id": "prompt-engineering",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "Prompt Engineering",
+    "shortDescription": "Structure reliable prompts using roles, context, few-shot examples, schemas, and evals.",
+    "introduction": "Good prompts read like sharp engineering specs. Learn systematic patterns that turn noisy replies into reproducible, verifiable outputs.",
+    "difficulty": "Beginner",
+    "estimatedHours": 8,
+    "prerequisites": ["No coding required"],
+    "objectives": ["Separate instructions, context, and constraints cleanly", "Use few-shot examples and explicit output schemas", "Measure prompt changes against small test sets"],
+    "skills": ["Structured Prompting", "Few-Shot Design", "JSON Schemas", "Prompt Evals"],
+    "chapters": [
+      {
+        "id": "pe-ch1",
+        "title": "Reliable Prompt Architecture",
+        "summary": "Precision, grounding, and structured validation.",
+        "lessons": [
+          {
+            "id": "pe-1-1",
+            "title": "Context, Examples, and Output Contracts",
+            "durationMin": 11,
+            "summary": "Turn vague requests into testable prompts.",
+            "explanation": "High-reliability prompts include four explicit blocks: Role/Goal, Grounding Context, Rules & Edge Cases, and Output Format. Adding 2–3 concrete few-shot examples beats paragraphs of abstract adjectives.\n\nAlways specify how the model should behave when unsure (e.g. 'say insufficient data instead of guessing') and evaluate edits against a fixed checklist of tricky test inputs.",
+            "eli5": "Asking a vague prompt is like telling a chef 'make food.' A good prompt hands them the ingredients, allergies, portion count, and exact plating photo.",
+            "exampleTitle": "Structured Tutor Prompt",
+            "exampleBody": "Role: Socratic physics tutor.\nLevel: Beginner.\nConstraint: Give 1 hint only; do NOT reveal the final numeric answer.\nOutput: { \"hint\": string, \"concept\": string }",
+            "keyConcepts": ["Delimiters", "Few-shot examples", "Uncertainty fallback", "Evaluation sets"],
+            "diagram": {"type": "STACK", "title": "Prompt Anatomy", "nodes": ["System Role & Rules", "Few-Shot Examples", "Retrieved Context", "User Query & Schema"], "caption": "Clear boundaries prevent prompt ambiguity and drift."},
+            "realWorldApps": ["Customer support routing", "Structured document extraction", "Pedagogical hint generation"],
+            "revisionNotes": ["Treat prompts like code—version and test them.", "Quote untrusted user text inside clear delimiters.", "Always instruct how to handle missing facts."],
+            "knowledgeChecks": [
+              {"id": "pe-1-1-q1", "prompt": "What reduces hallucinations most effectively in a prompt?", "options": ["All caps text", "Supplying grounded context + explicit permission to say 'unknown'", "Adding emojis", "Removing formatting rules"], "correctIndex": 1, "explanation": "Grounding and explicit abstention rules prevent fabricated filler.", "hint": "Give evidence and an escape hatch."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "pe-ct1-q1", "prompt": "Why include 2–3 input/output pairs (few-shot prompting)?", "options": ["Shows exact pattern and edge-case tone concretely", "Lowers token price", "Bypasses API auth", "Compiles Python"], "correctIndex": 0, "explanation": "Concrete examples resolve ambiguity faster than long descriptions.", "hint": "Show, don't just tell."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "pe-fa-1", "prompt": "How should teams decide if a new prompt version is better?", "options": ["One good reply", "Run a repeatable eval set of representative & edge cases", "Longest output", "Most adjectives"], "correctIndex": 1, "explanation": "Systematic evaluation catches silent regressions.", "hint": "Think unit tests for prompts."}
+    ]
+  },
+  {
+    "id": "rag",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "RAG",
+    "shortDescription": "Build grounded knowledge systems using chunking, embeddings, hybrid retrieval, and citations.",
+    "introduction": "Retrieval-Augmented Generation connects LLMs to up-to-date, private, verifiable documents without retraining weights.",
+    "difficulty": "Intermediate",
+    "estimatedHours": 14,
+    "prerequisites": ["LLMs", "Basic API concepts"],
+    "objectives": ["Design smart document chunking with overlap", "Combine vector similarity with keyword BM25 search", "Evaluate retrieval recall and grounded citations"],
+    "skills": ["Embeddings", "Vector Search", "Hybrid Retrieval", "Grounded Generation"],
+    "chapters": [
+      {
+        "id": "rag-ch1",
+        "title": "The RAG Pipeline",
+        "summary": "Indexing, retrieval quality, reranking, and citation checks.",
+        "lessons": [
+          {
+            "id": "rag-1-1",
+            "title": "Ingestion, Embeddings, and Grounded Answers",
+            "durationMin": 15,
+            "summary": "Retrieve the right evidence before asking the LLM to answer.",
+            "explanation": "A RAG system splits documents into coherent chunks, embeds each chunk into a numeric vector capturing semantic meaning, and indexes them alongside keyword search (BM25).\n\nAt query time, the top relevant chunks are reranked and injected into the prompt with instructions to cite sources and refuse unsupported questions. If generation fails, check retrieval recall first—the LLM cannot cite a paragraph it never received.",
+            "eli5": "RAG is an open-book exam: instead of forcing the model to memorize the entire library forever, you hand it a librarian who pulls the exact 3 paragraphs needed for the question.",
+            "exampleTitle": "Diagnosing RAG Failure",
+            "exampleBody": "1. Is the answer inside top-k retrieved chunks? (Retrieval recall)\n2. Did the LLM faithfully reflect those chunks? (Faithfulness)\nFix step 1 before rewriting step 2 prompts.",
+            "keyConcepts": ["Chunking & overlap", "Dense embeddings", "Hybrid search (BM25 + vector)", "Reranking"],
+            "diagram": {"type": "FLOW", "title": "End-to-End RAG", "nodes": ["Docs", "Chunk+Embed", "Hybrid Retrieve", "Rerank", "Cited Answer"], "caption": "Retrieval quality caps the ceiling of grounded generation."},
+            "realWorldApps": ["Enterprise doc assistants", "Legal precedent lookup", "Course-aware study tutors"],
+            "revisionNotes": ["Chunk by headings/paragraphs, not blind character cuts.", "Exact IDs and codes need keyword BM25 alongside vectors.", "Always log retrieved chunk IDs for debugging."],
+            "knowledgeChecks": [
+              {"id": "rag-1-1-q1", "prompt": "What should you inspect first when a RAG assistant misses a known document fact?", "options": ["Increase temperature", "Whether the right chunk was actually retrieved in top-k", "Change UI colors", "Retrain tokenizer"], "correctIndex": 1, "explanation": "Missing context causes downstream hallucination or refusal regardless of prompt polish.", "hint": "Did the librarian hand over the right page?"}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "rag-ct1-q1", "prompt": "Why combine keyword search (BM25) with vector embeddings?", "options": ["Vectors fail on exact error codes/names while BM25 excels at them", "Saves electricity", "Avoids HTTP", "Shrinks prompts"], "correctIndex": 0, "explanation": "Hybrid retrieval captures both semantic paraphrases and exact terms.", "hint": "Exact identifiers vs meaning."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "rag-fa-1", "prompt": "Why is RAG preferred over fine-tuning for rapidly changing facts?", "options": ["Fine-tuning is read-only", "Updating an index is instant, cheap, and preserves source citations", "RAG needs no prompt", "RAG disables auth"], "correctIndex": 1, "explanation": "Document indexes refresh immediately without retraining.", "hint": "Compare index update vs weight update."}
+    ]
+  },
+  {
+    "id": "ai-agents",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "AI Agents",
+    "shortDescription": "Tool calling, planning loops, memory, guardrails, and safe autonomous workflows.",
+    "introduction": "AI agents move beyond single-turn chat by choosing tools, inspecting results, and iterating until a bounded task finishes safely.",
+    "difficulty": "Advanced",
+    "estimatedHours": 14,
+    "prerequisites": ["LLMs", "Prompt Engineering", "RAG"],
+    "objectives": ["Design typed tool schemas with strict validation", "Bound loops with step budgets and human approval", "Trace multi-step failures systematically"],
+    "skills": ["Tool Calling", "ReAct Loop", "Sandboxing", "Agent Evals"],
+    "chapters": [
+      {
+        "id": "ag-ch1",
+        "title": "Reliable Agent Systems",
+        "summary": "Observe-plan-act loops paired with least-privilege guardrails.",
+        "lessons": [
+          {
+            "id": "ag-1-1",
+            "title": "Tool Loops, Budgets, and Safety Boundaries",
+            "durationMin": 15,
+            "summary": "Build agents that recover gracefully without runaway cost or unsafe actions.",
+            "explanation": "An agent runs a bounded loop: reason over state, pick a validated tool call, observe the structured output, and decide whether to continue or finish.\n\nReliability comes from software engineering fundamentals—strict JSON tool schemas, maximum step/token caps, idempotent tools, read-only defaults, and human confirmation for destructive external actions.",
+            "eli5": "A smart intern is great only with clear authority limits: let them search files and draft emails automatically, but ask before wiring money or deleting accounts.",
+            "exampleTitle": "Minimal Guardrailed Loop",
+            "exampleBody": "for step in range(MAX_STEPS):\n    action = model.next_action(state, tools)\n    if action.done: return action.answer\n    result = execute_sandboxed(action.tool, action.args)\n    state.append(result)",
+            "keyConcepts": ["ReAct loop", "Typed tool schemas", "Step budget", "Human-in-the-loop"],
+            "diagram": {"type": "CYCLE", "title": "Agent Execution Loop", "nodes": ["Reason", "Call Tool", "Observe", "Verify Guard"], "caption": "Hard step limits and sandboxing stop runaway loops."},
+            "realWorldApps": ["Automated triage assistants", "Coding & test repair workflows", "Research synthesis pipelines"],
+            "revisionNotes": ["Use deterministic code whenever a step does not need an LLM.", "Validate every tool argument before execution.", "Require confirmation for irreversible side effects."],
+            "knowledgeChecks": [
+              {"id": "ag-1-1-q1", "prompt": "What prevents an agent from looping endlessly and burning API budget?", "options": ["Higher temperature", "Explicit step/cost budgets and loop detection", "Removing logs", "Larger system prompt"], "correctIndex": 1, "explanation": "Bounded budgets guarantee termination even when tools repeatedly fail.", "hint": "Hard runtime limits."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "ag-ct1-q1", "prompt": "Why validate tool arguments in backend code instead of trusting LLM JSON?", "options": ["Models can emit malformed or unsafe arguments", "JSON is slow", "APIs dislike types", "Save RAM"], "correctIndex": 0, "explanation": "Server-side schema and permission checks protect against errors and prompt injection.", "hint": "Zero trust on model output."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "ag-fa-1", "prompt": "When should you prefer a deterministic workflow over an autonomous agent?", "options": ["When steps are well-defined and predictable", "Never", "Only on weekends", "Only for images"], "correctIndex": 0, "explanation": "Deterministic pipelines are cheaper, faster, and far easier to verify.", "hint": "Use minimum necessary autonomy."}
+    ]
+  },
+  {
+    "id": "ai-engineering",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "AI Engineering",
+    "shortDescription": "Ship reliable AI products: backend proxies, latency budgets, evals, caching, and graceful fallbacks.",
+    "introduction": "AI Engineering bridges foundation models and production software—handling security, cost, latency, monitoring, and real user trust.",
+    "difficulty": "Advanced",
+    "estimatedHours": 18,
+    "prerequisites": ["App or Web Development", "LLMs"],
+    "objectives": ["Keep credentials exclusively on secure server proxies", "Design resilient fallback paths for rate limits and outages", "Track latency, token cost, and quality metrics"],
+    "skills": ["AI Architecture", "Evaluation Harnesses", "Rate Limiting", "Observability"],
+    "chapters": [
+      {
+        "id": "aie-ch1",
+        "title": "Production AI Architecture",
+        "summary": "Secrets, reliability, fallback UX, and cost discipline.",
+        "lessons": [
+          {
+            "id": "aie-1-1",
+            "title": "Secure Gateways, Timeouts, and Fallbacks",
+            "durationMin": 15,
+            "summary": "Never expose model API keys or break UX when upstream APIs fail.",
+            "explanation": "Production apps route AI calls through a backend gateway that injects server-side keys, enforces per-user rate limits, validates input lengths, strips secrets from logs, and translates provider responses into one stable app contract.\n\nBecause LLM APIs have variable latency and occasional 429 limits, clients need clear timeouts, retry guidance, and useful degraded modes (like NEXORA's Offline Coach).",
+            "eli5": "Your app talks to a receptionist (your backend), never straight into the bank vault (API keys). If the phone line drops, the receptionist still hands you a printed handbook instead of shutting the door.",
+            "exampleTitle": "Provider-Agnostic Proxy",
+            "exampleBody": "Android App -> POST /api/tutor/chat -> Node Gateway (auth, rate-limit, prompt builder) -> OpenAI / Gemini / Anthropic / Ollama -> normalized JSON",
+            "keyConcepts": ["Backend proxy", "Rate limiting", "Normalized contract", "Graceful degradation"],
+            "diagram": {"type": "FLOW", "title": "Secure AI Gateway", "nodes": ["Mobile Client", "Rate Limiter", "Prompt Policy", "LLM Provider", "Fallback"], "caption": "Credentials live strictly server-side in environment variables."},
+            "realWorldApps": ["Multi-provider SaaS copilots", "EdTech adaptive tutors", "Cost-capped enterprise assistants"],
+            "revisionNotes": ["Zero API keys in APKs or repos.", "Bound timeouts and input sizes.", "Design explicit offline/429 fallback states."],
+            "knowledgeChecks": [
+              {"id": "aie-1-1-q1", "prompt": "What benefit does a provider-agnostic backend gateway give an Android app?", "options": ["Swap AI models without shipping a new APK and keep keys secret", "Increases APK size", "Disables HTTPS", "Removes tests"], "correctIndex": 0, "explanation": "Centralized gateways isolate credentials, quotas, and vendor swaps.", "hint": "Decouple client from upstream keys."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "aie-ct1-q1", "prompt": "How should an app respond to an HTTP 429 from an AI endpoint?", "options": ["Crash loudly", "Inform the user clearly, back off, and provide fallback help", "Spam 100 retries immediately", "Delete local data"], "correctIndex": 1, "explanation": "Immediate retry storms worsen throttling; graceful backoff preserves UX.", "hint": "Protect both user and server."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "aie-fa-1", "prompt": "Which metric best tracks unit economics for an AI feature?", "options": ["Tokens and cost per completed user task", "Font size", "APK icon resolution", "Git commit count"], "correctIndex": 0, "explanation": "Cost per resolved task combines prompt efficiency, model choice, and retry rates.", "hint": "Connect cost to delivered value."}
+    ]
+  },
+  {
+    "id": "ml-engineering",
+    "categoryId": "AI",
+    "categoryTitle": "Artificial Intelligence",
+    "title": "ML Engineering",
+    "shortDescription": "Reproducible pipelines, feature stores, model registries, deployment, and drift monitoring.",
+    "introduction": "A notebook model delivers zero value until served reliably at scale. Learn MLOps pipelines, versioning, and continuous monitoring.",
+    "difficulty": "Advanced",
+    "estimatedHours": 18,
+    "prerequisites": ["Machine Learning", "Python", "Git"],
+    "objectives": ["Version data, code, and artifacts reproducibly", "Serve models with low-latency monitoring", "Detect data and concept drift after launch"],
+    "skills": ["MLOps", "Reproducibility", "Model Serving", "Drift Detection"],
+    "chapters": [
+      {
+        "id": "mle-ch1",
+        "title": "From Notebook to Production",
+        "summary": "Pipelines, serving SLOs, and post-launch drift checks.",
+        "lessons": [
+          {
+            "id": "mle-1-1",
+            "title": "Reproducibility & Drift Monitoring",
+            "durationMin": 14,
+            "summary": "Keep live model accuracy healthy as real-world data shifts.",
+            "explanation": "Training-serving skew occurs when production computes features differently than offline training. Fix it by sharing deterministic transformation code and pinning dataset + hyperparameter hashes in a model registry.\n\nAfter deployment, world distributions evolve (data drift) and user behavior changes (concept drift). Track input quantiles, prediction distributions, and delayed ground-truth labels continuously.",
+            "eli5": "A weather model trained only on summer days looks great until winter arrives. Drift monitoring is the thermometer warning you that the season changed.",
+            "exampleTitle": "ML Deployment Checklist",
+            "exampleBody": "1. Version dataset + seed + code commit\n2. Compare training vs serving feature parity\n3. Shadow/canary rollout with latency SLO\n4. Alert on missing values & prediction shift",
+            "keyConcepts": ["Training-serving skew", "Model registry", "Data drift", "Canary rollout"],
+            "diagram": {"type": "CYCLE", "title": "MLOps Lifecycle", "nodes": ["Data Prep", "Train & Eval", "Canary Serve", "Monitor Drift"], "caption": "Production feedback feeds curated datasets back into retraining."},
+            "realWorldApps": ["Real-time recommendation fleets", "Predictive maintenance", "Financial fraud scoring"],
+            "revisionNotes": ["Log exact feature schema versions.", "Roll out new models to 5% canary traffic first.", "Always retain one-click rollback to previous artifact."],
+            "knowledgeChecks": [
+              {"id": "mle-1-1-q1", "prompt": "What is training-serving skew?", "options": ["GPU overheating", "A mismatch between feature computation during training and live inference", "Slow Wi-Fi", "Big-endian floats"], "correctIndex": 1, "explanation": "Even minor preprocessing differences quietly degrade live accuracy.", "hint": "Offline vs online pipeline parity."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "mle-ct1-q1", "prompt": "Why use a canary deployment for a new model version?", "options": ["Reduces blast radius by testing live on a small traffic slice first", "Skips evaluation", "Replaces Git", "Compresses weights"], "correctIndex": 0, "explanation": "Canaries detect latency or quality regressions before 100% of users are impacted.", "hint": "Safe progressive rollout."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "mle-fa-1", "prompt": "Which signal warns of silent failure when ground-truth labels arrive weeks later?", "options": ["Shifting input feature & prediction distributions", "UI contrast", "CPU fan noise", "README length"], "correctIndex": 0, "explanation": "Monitoring input/output drift catches upstream breakage before delayed labels arrive.", "hint": "Watch what you can observe immediately."}
+    ]
+  }
+]

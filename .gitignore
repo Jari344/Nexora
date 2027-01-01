@@ -1,0 +1,21 @@
+# Gradle & Android
+.gradle/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+
+# Signing secrets (never commit!)
+*.jks
+*.keystore
+keystore.properties
+
+# Backend secrets & modules
+backend/.env
+backend/node_modules/
+*.log
+
+# Build artifacts kept selectively; uncomment if ignoring release APK
+# release/*.apk

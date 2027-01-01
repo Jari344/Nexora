@@ -1,0 +1,14 @@
+{
+  "name": "nexora-backend",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Secure provider-agnostic AI tutor gateway and code execution runner for Project NEXORA.",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/server.mjs",
+    "test": "node --test test/backend.test.mjs"
+  }
+}

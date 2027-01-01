@@ -1,0 +1,122 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { loadConfig, resolveProvider, inferProviderFromKey } from "../src/config.mjs";
+import { buildSystemPrompt, normalizeMode, extractFollowUps, TEACHING_MODES } from "../src/prompts.mjs";
+import { generateTutorReply } from "../src/providers.mjs";
+import { runCodeTests } from "../src/codeRunner.mjs";
+import { NexoraStore } from "../src/storage.mjs";
+import { createNexoraServer } from "../src/server.mjs";
+
+process.env.NEXORA_QUIET_LOGS = "true";
+
+test("AI_API_KEY auto-detects providers without hardcoding", () => {
+  assert.equal(inferProviderFromKey("AQ.fake"), "gemini");
+  assert.equal(inferProviderFromKey("sk-ant-fake"), "anthropic");
+  assert.equal(inferProviderFromKey("sk-fake"), "openai");
+  assert.equal(resolveProvider(loadConfig({})), "unconfigured");
+});
+
+test("supports 9 workspace modes + document grounding tags", () => {
+  assert.ok(TEACHING_MODES.length >= 9);
+  assert.equal(normalizeMode("Document AI"), "document");
+  const prompt = buildSystemPrompt({
+    mode: "document",
+    documentContext: { title: "Contract.pdf", text: "Section 4: Payment due in 30 days." },
+  });
+  assert.match(prompt, /\[From Document\]/);
+  assert.match(prompt, /\[AI Explanation\]/);
+  assert.match(prompt, /Payment due in 30 days/);
+});
+
+test("extractFollowUps parses trailing JSON cleanly", () => {
+  const { cleanText, followUps } = extractFollowUps("Body.\nFOLLOWUPS: [\"A\", \"B\"]");
+  assert.equal(cleanText, "Body.");
+  assert.deepEqual(followUps, ["A", "B"]);
+});
+
+test("codeRunner evaluates python and honestly marks unsupported runtimes", async () => {
+  const good = await runCodeTests({
+    language: "python",
+    functionName: "add",
+    code: "def add(a, b): return a + b",
+    testCases: [{ label: "basic", args: ["2", "3"], expected: "5" }],
+  });
+  assert.equal(good.ok, true);
+
+  const unsupported = await runCodeTests({ language: "cpp", functionName: "main", code: "int main(){}", testCases: [] });
+  assert.equal(unsupported.ok, false);
+  assert.equal(unsupported.unsupported, true);
+});
+
+test("v3 HTTP routes: health, models, anonymous sync, documents, moderated community, usage", async () => {
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "nexora-test-"));
+  const store = new NexoraStore(tmpDir);
+  const server = createNexoraServer(loadConfig({ RATE_LIMIT_MAX: "25" }), {
+    store,
+    generateTutorReply: async (_c, req) => ({
+      reply: `**[From Document]** OK: ${req.documentContext?.title || req.message}`,
+      provider: "mock",
+      model: "test",
+      mode: req.mode || "general",
+      eli5: false,
+      suggestedNext: [],
+    }),
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const h = await (await fetch(`${base}/api/health`)).json();
+    assert.equal(h.version, "3.0.0");
+    assert.equal(h.syncEnabled, true);
+    assert.equal(h.communityEnabled, true);
+
+    const models = await (await fetch(`${base}/api/models`)).json();
+    assert.equal(models.models.length, 4);
+
+    const push = await fetch(`${base}/api/sync/push`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ installationId: "nexora_test_install_01", snapshot: { completedLessons: 4, xp: 400 } }),
+    });
+    assert.equal(push.status, 200);
+    const pull = await (await fetch(`${base}/api/sync/pull?installationId=nexora_test_install_01`)).json();
+    assert.equal(pull.snapshot.xp, 400);
+
+    const doc = await (await fetch(`${base}/api/documents/analyze`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ title: "Notes.txt", text: "Newton F=ma", question: "Summarize" }),
+    })).json();
+    assert.match(doc.analysis, /\[From Document\]/);
+
+    const postBad = await fetch(`${base}/api/community/posts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roomId: "ai-ml", title: "Bad", content: "send me your password please" }),
+    });
+    assert.equal(postBad.status, 400);
+
+    const postOk = await (await fetch(`${base}/api/community/posts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ roomId: "ai-ml", title: "Attention scaling", content: "Why divide by sqrt(d_k)?" }),
+    })).json();
+    assert.equal(postOk.post.roomId, "ai-ml");
+
+    const usage = await (await fetch(`${base}/api/usage`)).json();
+    assert.ok(usage.totalRequests >= 1);
+  } finally {
+    server.close();
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});
+
+test("unconfigured AI still fails honestly with 503", async () => {
+  await assert.rejects(
+    () => generateTutorReply(loadConfig({}), { message: "Hi" }),
+    (err) => err.statusCode === 503 && err.code === "AI_UNCONFIGURED"
+  );
+});

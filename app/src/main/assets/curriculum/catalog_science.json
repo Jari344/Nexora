@@ -1,0 +1,252 @@
+[
+  {
+    "id": "mathematics",
+    "categoryId": "SCIENCE",
+    "categoryTitle": "Science",
+    "title": "Mathematics",
+    "shortDescription": "Build deep intuition across algebra, calculus derivatives, linear algebra, and probability.",
+    "introduction": "Mathematics is the language of precision behind physics, engineering, finance, and AI. Master core concepts visually and symbolically rather than memorizing isolated formulas.",
+    "difficulty": "Beginner",
+    "estimatedHours": 24,
+    "prerequisites": ["Basic arithmetic"],
+    "objectives": [
+      "Interpret derivatives as instantaneous rates of change",
+      "Use vectors and dot products to express similarity and projections",
+      "Reason accurately with conditional probability and Bayes' rule"
+    ],
+    "skills": ["Calculus", "Linear Algebra", "Probability", "Proof Intuition"],
+    "chapters": [
+      {
+        "id": "math-ch1",
+        "title": "Calculus & Probability Foundations",
+        "summary": "Rates of change, slopes, and updating beliefs with evidence.",
+        "lessons": [
+          {
+            "id": "math-1-1",
+            "title": "Derivatives as Instantaneous Slope",
+            "durationMin": 15,
+            "summary": "Understand how the power rule captures exact speed and optimization.",
+            "explanation": "Average velocity divides total distance by elapsed time. Shrinking that interval toward zero produces the derivative f'(x)—the exact slope of the tangent line at a point.\n\nFor polynomials, the power rule makes differentiation immediate: d/dx (a·xⁿ) = a·n·xⁿ⁻¹. Setting f'(x) = 0 locates flat peaks and valleys, powering both physics motion and machine-learning gradient descent.",
+            "eli5": "Your trip average might be 60 km/h, but the car speedometer tells you how fast you are going at this exact second. That speedometer reading is the derivative.",
+            "exampleTitle": "Finding a Minimum",
+            "exampleBody": "f(x) = x² - 6x + 11\nf'(x) = 2x - 6\nSet f'(x) = 0 -> x = 3\nf(3) = 9 - 18 + 11 = 2 (global minimum).",
+            "keyConcepts": ["Tangent slope", "Power rule", "Stationary points", "Optimization"],
+            "diagram": {"type": "CURVE", "title": "Quadratic Curve & Minimum", "nodes": ["quadratic"], "caption": "At the vertex, the tangent slope f'(x) equals zero."},
+            "realWorldApps": ["ML gradient descent", "Engineering minimum-cost design", "Kinematics velocity & acceleration"],
+            "revisionNotes": ["d/dx(c) = 0 for any constant c.", "d/dx(xⁿ) = n·xⁿ⁻¹.", "Always verify whether f'(x)=0 is a min, max, or saddle."],
+            "knowledgeChecks": [
+              {"id": "math-1-1-q1", "prompt": "What is the derivative of f(x) = 3x² + 5?", "options": ["3x", "6x", "6x + 5", "x³"], "correctIndex": 1, "explanation": "By the power rule, d/dx(3x²) = 6x and d/dx(5) = 0.", "hint": "Multiply coefficient by exponent, subtract 1 from exponent."}
+            ]
+          },
+          {
+            "id": "math-1-2",
+            "title": "Probability & Bayes' Theorem",
+            "durationMin": 16,
+            "summary": "Update your confidence accurately when new evidence arrives.",
+            "explanation": "Bayes' theorem connects prior belief P(A) with how well hypothesis A explains observed evidence P(B|A): P(A|B) = P(B|A)·P(A) / P(B).\n\nIgnoring the base rate P(A) causes the base-rate fallacy: even a 99% accurate medical test produces many false positives if the condition itself is very rare.",
+            "eli5": "If a fire alarm goes off, you weigh two things: how often alarms trigger by accident versus how often real fires happen. Rare events stay unlikely unless the evidence is overwhelmingly stronger than the false-alarm rate.",
+            "exampleTitle": "Base-Rate Calculation",
+            "exampleBody": "Disease rate P(D) = 0.01, Test sensitivity P(+|D) = 0.90, False positive P(+|¬D) = 0.09.\nP(+) = 0.90(0.01) + 0.09(0.99) = 0.0981.\nP(D|+) = 0.009 / 0.0981 ≈ 9.2%.",
+            "keyConcepts": ["Conditional probability", "Prior & posterior", "Likelihood", "Base-rate fallacy"],
+            "diagram": {"type": "CURVE", "title": "Gaussian Belief Distribution", "nodes": ["normal"], "caption": "Evidence shifts and sharpens probability distributions."},
+            "realWorldApps": ["Medical diagnostic interpretation", "Spam classifiers", "Bayesian A/B testing"],
+            "revisionNotes": ["Always check the base rate before reacting to a test.", "P(A and B) = P(A)·P(B) only when independent.", "Probabilities of exhaustive disjoint events sum to 1."],
+            "knowledgeChecks": [
+              {"id": "math-1-2-q1", "prompt": "What does P(A|B) represent?", "options": ["Probability of B given A", "Probability of A given that B occurred", "Probability of neither", "Variance of A"], "correctIndex": 1, "explanation": "The vertical bar reads 'given'—conditioning on event B having happened.", "hint": "Read the bar from left to right as 'given'."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "math-ct1-q1", "prompt": "What is the dot product of vectors [2, 3] and [4, -1]?", "options": ["5", "11", "-5", "14"], "correctIndex": 0, "explanation": "2×4 + 3×(-1) = 8 - 3 = 5.", "hint": "Multiply matching entries and sum."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "math-fa-1", "prompt": "For f(x) = x³ - 3x, at which positive x is the slope f'(x) = 0?", "options": ["1", "2", "3", "0.5"], "correctIndex": 0, "explanation": "f'(x) = 3x² - 3 = 0 -> x² = 1 -> positive root x = 1.", "hint": "Differentiate and solve 3x² - 3 = 0."}
+    ]
+  },
+  {
+    "id": "physics",
+    "categoryId": "SCIENCE",
+    "categoryTitle": "Science",
+    "title": "Physics",
+    "shortDescription": "Classical mechanics, energy conservation, waves, electricity, and modern physical reasoning.",
+    "introduction": "Physics explains how forces, energy, fields, and waves govern the universe from orbiting satellites to silicon transistors.",
+    "difficulty": "Beginner",
+    "estimatedHours": 22,
+    "prerequisites": ["Basic algebra and unit conversion"],
+    "objectives": [
+      "Apply Newton's laws to free-body diagrams and motion",
+      "Use conservation of energy and momentum to solve problems cleanly",
+      "Calculate voltage, current, and resistance using Ohm's law"
+    ],
+    "skills": ["Mechanics", "Energy & Momentum", "Circuits", "Waves & Optics"],
+    "chapters": [
+      {
+        "id": "phy-ch1",
+        "title": "Motion, Force & Energy",
+        "summary": "Kinematics, Newton's second law, and conserved quantities.",
+        "lessons": [
+          {
+            "id": "phy-1-1",
+            "title": "Newton's Second Law & Work-Energy",
+            "durationMin": 15,
+            "summary": "Link net force to acceleration and mechanical energy transfers.",
+            "explanation": "Newton's second law states F_net = m·a: acceleration points in the direction of the net force and scales inversely with mass. Units must stay consistent in SI (kg, m, s, N).\n\nKinetic energy equals ½mv² and gravitational potential energy equals mgh. Without friction, total mechanical energy stays conserved—often yielding a faster solution than tracking forces step by step.",
+            "eli5": "Pushing an empty shopping cart is easy, pushing a full cart takes much more push for the same speedup. Lifting it up a ramp stores energy you get back as speed rolling down.",
+            "exampleTitle": "Dropped Object Speed",
+            "exampleBody": "Drop a 2 kg ball from h = 5 m (g = 9.8 m/s²).\nmgh = ½mv² -> v = sqrt(2gh) = sqrt(2 × 9.8 × 5) = sqrt(98) ≈ 9.9 m/s.",
+            "keyConcepts": ["F_net = m·a", "SI unit discipline", "Kinetic & potential energy", "Conservation laws"],
+            "diagram": {"type": "CURVE", "title": "Harmonic Oscillation Wave", "nodes": ["wave"], "caption": "In ideal oscillators, potential and kinetic energy trade smoothly."},
+            "realWorldApps": ["Aerospace trajectory planning", "Crash safety engineering", "Robotics actuator sizing"],
+            "revisionNotes": ["Always draw a free-body diagram first.", "Mass cancels in free fall without drag.", "Check unit dimensions on every final numeric answer."],
+            "knowledgeChecks": [
+              {"id": "phy-1-1-q1", "prompt": "If speed doubles while mass stays constant, kinetic energy multiplies by:", "options": ["2", "4", "8", "0.5"], "correctIndex": 1, "explanation": "Because KE = ½mv², speed is squared: 2² = 4.", "hint": "Look at the exponent on v."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "phy-ct1-q1", "prompt": "According to Ohm's law (V = I·R), what current flows from 12 V across 4 Ω?", "options": ["0.33 A", "3 A", "8 A", "48 A"], "correctIndex": 1, "explanation": "I = V / R = 12 / 4 = 3 A.", "hint": "Rearrange for I."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "phy-fa-1", "prompt": "What net force accelerates a 5 kg mass at 3 m/s²?", "options": ["1.67 N", "8 N", "15 N", "45 N"], "correctIndex": 2, "explanation": "F = m·a = 5 × 3 = 15 N.", "hint": "Multiply mass by acceleration."}
+    ]
+  },
+  {
+    "id": "chemistry",
+    "categoryId": "SCIENCE",
+    "categoryTitle": "Science",
+    "title": "Chemistry",
+    "shortDescription": "Atomic structure, chemical bonding, stoichiometry, acids/bases, and reaction energetics.",
+    "introduction": "Chemistry connects microscopic electron interactions to everyday materials, batteries, medicines, and environmental reactions.",
+    "difficulty": "Beginner",
+    "estimatedHours": 16,
+    "prerequisites": ["Basic arithmetic"],
+    "objectives": ["Interpret periodic trends and valence electrons", "Distinguish ionic and covalent bonds", "Balance chemical equations by conservation of atoms"],
+    "skills": ["Atomic Theory", "Bonding", "Stoichiometry", "Acids & Bases"],
+    "chapters": [
+      {
+        "id": "chem-ch1",
+        "title": "Atoms, Bonds & Equations",
+        "summary": "Why atoms combine and how reactions conserve mass.",
+        "lessons": [
+          {
+            "id": "chem-1-1",
+            "title": "Valence Electrons & Chemical Bonding",
+            "durationMin": 13,
+            "summary": "Predict ionic vs covalent bonds from periodic groups.",
+            "explanation": "Chemical behavior is driven mainly by outermost (valence) electrons. Metals transfer electrons to non-metals to form ionic bonds (like NaCl), while non-metals share electron pairs to form covalent bonds (like H₂O and CO₂).\n\nMass is always conserved in chemical reactions, so balancing equations adjusts stoichiometric coefficients—never molecular subscripts.",
+            "eli5": "Ionic bonding is giving a friend a spare ticket so both of you feel complete. Covalent bonding is sharing one umbrella together so both stay dry.",
+            "exampleTitle": "Balanced Combustion of Methane",
+            "exampleBody": "CH₄ + 2 O₂ → CO₂ + 2 H₂O\nLeft: 1 C, 4 H, 4 O | Right: 1 C, 4 H, 4 O (conserved).",
+            "keyConcepts": ["Valence shell", "Ionic vs covalent", "Molar ratios", "Conservation of mass"],
+            "diagram": {"type": "FLOW", "title": "Reaction Balance Check", "nodes": ["Reactants", "Count Atoms", "Adjust Coeffs", "Verify Equal"], "caption": "Change coefficients in front of formulas, never subscripts."},
+            "realWorldApps": ["Lithium-ion battery design", "Pharmaceutical synthesis", "Water purification"],
+            "revisionNotes": ["pH < 7 acidic, 7 neutral, > 7 basic.", "Each mole holds 6.022 × 10²³ particles.", "Exothermic reactions release heat to surroundings."],
+            "knowledgeChecks": [
+              {"id": "chem-1-1-q1", "prompt": "Which bond forms when two non-metal atoms share electrons?", "options": ["Ionic", "Covalent", "Metallic", "Nuclear"], "correctIndex": 1, "explanation": "Covalent bonds share electron pairs between atoms of similar electronegativity.", "hint": "'Co-' means together/shared."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "chem-ct1-q1", "prompt": "A solution with pH 3 is:", "options": ["Strongly basic", "Neutral", "Acidic", "Pure water"], "correctIndex": 2, "explanation": "pH below 7 indicates higher H⁺ concentration (acidic).", "hint": "Neutral water sits at pH 7."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "chem-fa-1", "prompt": "In balancing equations, which numbers are you allowed to adjust?", "options": ["Subscripts inside formulas", "Coefficients in front of formulas", "Atomic numbers", "Charge symbols"], "correctIndex": 1, "explanation": "Changing subscripts changes the chemical substance itself.", "hint": "Multiply whole molecules."}
+    ]
+  },
+  {
+    "id": "biology",
+    "categoryId": "SCIENCE",
+    "categoryTitle": "Science",
+    "title": "Biology",
+    "shortDescription": "Cell architecture, DNA & protein synthesis, genetics, homeostasis, and evolution.",
+    "introduction": "Explore how living systems encode information, convert energy, adapt over generations, and maintain stability.",
+    "difficulty": "Beginner",
+    "estimatedHours": 14,
+    "prerequisites": ["No prior biology required"],
+    "objectives": ["Trace the central dogma from DNA to protein", "Identify key eukaryotic cell organelles", "Explain natural selection as an iterative filter"],
+    "skills": ["Cell Biology", "Genetics", "Molecular Dogma", "Evolution"],
+    "chapters": [
+      {
+        "id": "bio-ch1",
+        "title": "Information Flow in Life",
+        "summary": "Cells, DNA base pairing, transcription, and translation.",
+        "lessons": [
+          {
+            "id": "bio-1-1",
+            "title": "Central Dogma: DNA → RNA → Protein",
+            "durationMin": 12,
+            "summary": "See how four chemical letters build living molecular machinery.",
+            "explanation": "DNA stores heritable instructions using complementary bases (A–T, G–C). During transcription, RNA polymerase copies a gene into messenger RNA (mRNA, using U instead of T). Ribosomes then translate three-letter mRNA codons into amino acid chains that fold into functional proteins.\n\nMitochondria supply cellular ATP energy, while membranes regulate transport to maintain homeostasis.",
+            "eli5": "DNA is the master cookbook locked in the library. mRNA is a photocopied recipe card carried to the kitchen (ribosome), where amino acids become the finished dish (protein).",
+            "exampleTitle": "Base-Pairing Complement",
+            "exampleBody": "DNA template:  3'-TAC GGA-5'\nmRNA copy:     5'-AUG CCU-3'\nAUG is the universal start codon (Methionine).",
+            "keyConcepts": ["Base pairing (A-T / G-C)", "Transcription", "Translation & codons", "Homeostasis"],
+            "diagram": {"type": "FLOW", "title": "Central Dogma", "nodes": ["DNA Gene", "Transcription", "mRNA", "Ribosome", "Protein"], "caption": "Genetic code triplets specify amino acids."},
+            "realWorldApps": ["mRNA vaccines", "CRISPR gene editing", "Bioinformatics & AlphaFold"],
+            "revisionNotes": ["RNA uses Uracil (U) instead of Thymine (T).", "ATP is the energy currency of cells.", "Natural selection acts on heritable variation."],
+            "knowledgeChecks": [
+              {"id": "bio-1-1-q1", "prompt": "Which process copies DNA into messenger RNA?", "options": ["Translation", "Transcription", "Mitosis", "Osmosis"], "correctIndex": 1, "explanation": "Transcription writes a DNA message into RNA; translation builds protein.", "hint": "Copy in the same nucleic-acid language."}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "bio-ct1-q1", "prompt": "How many RNA bases make up one codon?", "options": ["1", "2", "3", "4"], "correctIndex": 2, "explanation": "Triplet codons encode 64 combinations for 20 amino acids plus stop signals.", "hint": "Triplet."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "bio-fa-1", "prompt": "In DNA double helices, Cytosine (C) pairs with:", "options": ["Adenine (A)", "Thymine (T)", "Guanine (G)", "Uracil (U)"], "correctIndex": 2, "explanation": "G and C form three hydrogen bonds together.", "hint": "A-T and C-__."}
+    ]
+  },
+  {
+    "id": "astronomy",
+    "categoryId": "SCIENCE",
+    "categoryTitle": "Science",
+    "title": "Astronomy",
+    "shortDescription": "Orbits, stellar lifecycles, electromagnetic spectra, exoplanets, and cosmic expansion.",
+    "introduction": "Use light and gravity to decode planets, stars, galaxies, and the large-scale history of the cosmos.",
+    "difficulty": "Beginner",
+    "estimatedHours": 10,
+    "prerequisites": ["Curiosity and basic physics intuition"],
+    "objectives": ["Understand orbital mechanics via Kepler and gravity", "Explain how spectroscopy reveals distant compositions", "Trace main-sequence star lifecycles"],
+    "skills": ["Orbital Mechanics", "Spectroscopy", "Astrophysics", "Cosmology"],
+    "chapters": [
+      {
+        "id": "ast-ch1",
+        "title": "Gravity, Light & Stars",
+        "summary": "Measuring the unreachable cosmos from photons and motion.",
+        "lessons": [
+          {
+            "id": "ast-1-1",
+            "title": "Orbits, Light-Years, and Spectroscopy",
+            "durationMin": 11,
+            "summary": "Why satellites stay aloft and how spectra act as chemical fingerprints.",
+            "explanation": "An orbit is continuous free fall around a curved body: sideways velocity matches the curvature of gravitational drop. Higher orbits move slower, following Kepler's third law (P² ∝ a³).\n\nBecause every element absorbs distinct wavelengths of light, astronomers analyze starlight spectra to measure composition, temperature, and Doppler redshift—even billions of light-years away.",
+            "eli5": "A light-year measures distance, not time—how far light zooms in a year. Spectroscopy is like checking a barcode inside a beam of sunlight to read what elements a star is made of.",
+            "exampleTitle": "Earth-Sun Light Travel",
+            "exampleBody": "Distance ≈ 150,000,000 km (1 AU)\nSpeed of light c ≈ 300,000 km/s\nTime = 150,000,000 / 300,000 = 500 s (~8 min 20 sec).",
+            "keyConcepts": ["Free-fall orbits", "Light-year (distance)", "Absorption spectra", "Redshift"],
+            "diagram": {"type": "CYCLE", "title": "Orbital Balance", "nodes": ["Forward Speed", "Gravity Pull", "Curved Fall", "Closed Orbit"], "caption": "Orbits balance tangential inertia against central gravity."},
+            "realWorldApps": ["GPS satellite timing", "Exoplanet atmosphere detection", "Deep-space telescope imaging"],
+            "revisionNotes": ["A light-year is ~9.46 trillion km.", "Redshift indicates recession / cosmic expansion.", "Massive stars burn faster than small red dwarfs."],
+            "knowledgeChecks": [
+              {"id": "ast-1-1-q1", "prompt": "What does a light-year measure?", "options": ["Time", "Distance", "Brightness", "Mass"], "correctIndex": 1, "explanation": "It is the distance light travels in vacuum during one Julian year.", "hint": "Speed × time = ?"}
+            ]
+          }
+        ],
+        "chapterTest": [
+          {"id": "ast-ct1-q1", "prompt": "How long does sunlight take to reach Earth?", "options": ["8 seconds", "~8.3 minutes", "24 hours", "1 year"], "correctIndex": 1, "explanation": "1 AU divided by c is roughly 500 seconds (~8.3 minutes).", "hint": "About 500 seconds."}
+        ]
+      }
+    ],
+    "finalAssessment": [
+      {"id": "ast-fa-1", "prompt": "What shifts spectral lines toward longer (redder) wavelengths?", "options": ["Object moving away / expanding space", "Colder lens", "Higher mass planet", "Solar wind only"], "correctIndex": 0, "explanation": "Recession stretches wavelengths via the Doppler / cosmological redshift effect.", "hint": "Stretched wave crests."}
+    ]
+  }
+]
